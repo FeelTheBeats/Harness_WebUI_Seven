@@ -180,28 +180,33 @@ export function DirectoryField({
 
   return (
     <div className="relative">
-      <input
-        ref={(el) => {
-          inputRef.current = el;
-          registerInput?.(el);
-        }}
-        value={text}
-        onChange={(e) => {
-          sessionNavRef.current = false;
-          setText(e.target.value);
-        }}
-        onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false);
-          setCompletions([]);
-          commit(text);
-        }}
-        onKeyDown={onKeyDown}
-        spellCheck={false}
-        aria-label="Pane directory (type a path or cd command, ↑↓ to complete)"
-        title="Directory — type a path, relative path, or cd command. ↑/↓ complete, Enter accepts/commits, Esc reverts."
-        className="w-full truncate rounded border border-neutral-900 bg-neutral-900/50 px-2 py-1 font-mono text-[11px] text-neutral-300 focus:border-neutral-600 focus:outline-none"
-      />
+      <div className="flex items-center gap-1.5 rounded border border-neutral-800 bg-neutral-900/60 px-2 transition-colors focus-within:border-emerald-700">
+        <span aria-hidden="true" className="shrink-0 select-none font-mono text-[11px] font-semibold text-emerald-400">
+          $
+        </span>
+        <input
+          ref={(el) => {
+            inputRef.current = el;
+            registerInput?.(el);
+          }}
+          value={text}
+          onChange={(e) => {
+            sessionNavRef.current = false;
+            setText(e.target.value);
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            setCompletions([]);
+            commit(text);
+          }}
+          onKeyDown={onKeyDown}
+          spellCheck={false}
+          aria-label="Pane directory (type a path or cd command, ↑↓ to complete)"
+          title="Terminal prompt — type a path, relative path, or cd command. ↑/↓ complete/select, Enter accepts/commits/opens, Esc reverts."
+          className="min-w-0 flex-1 truncate bg-transparent py-1 font-mono text-[11px] text-neutral-200 focus:outline-none"
+        />
+      </div>
 
       {focused && completions.length > 0 && (
         <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-44 overflow-y-auto rounded border border-neutral-700 bg-neutral-900 py-1 shadow-xl">
