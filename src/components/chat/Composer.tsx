@@ -9,6 +9,7 @@ interface ComposerProps {
   onSend: () => void;
   onInterrupt: () => void;
   onFocusDirectory?: () => void;
+  registerTextarea?: (element: HTMLTextAreaElement | null) => void;
   busy: boolean;
   busyAction: boolean;
   agents: AgentInfo[];
@@ -29,6 +30,7 @@ export function Composer({
   onSend,
   onInterrupt,
   onFocusDirectory,
+  registerTextarea,
   busy,
   busyAction,
   agents,
@@ -42,6 +44,7 @@ export function Composer({
   return (
     <div className="border-t border-neutral-800 px-3 py-3">
       <textarea
+        ref={registerTextarea}
         value={draft}
         onChange={(e) => onDraftChange(e.target.value)}
         onKeyDown={(e) => {

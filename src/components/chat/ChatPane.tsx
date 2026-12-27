@@ -3,10 +3,7 @@
 // share composer/permission/model state.
 
 import { useEffect, useRef, useState } from 'react';
-import type { SessionInfo } from '@opencode/client/promise';
 
-import { describeError } from '../../api/errors';
-import { listSessions } from '../../api/sessions';
 import { parseCdCommand } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
 import type { PaneLeaf } from '../../store/paneLayoutStore';
@@ -14,6 +11,7 @@ import { Composer } from './Composer';
 import { DirectoryField } from './DirectoryField';
 import { MessageList } from './MessageList';
 import { PermissionBar } from './PermissionBar';
+import { SessionBrowser } from './SessionBrowser';
 import { SessionDiffPanel } from './SessionDiffPanel';
 import { useChatSession } from '../../features/chat/useChatSession';
 
@@ -32,65 +30,6 @@ interface ChatPaneProps {
 
 const headerButtonClass =
   'rounded border border-neutral-800 px-2 py-1 text-[11px] text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200';
-
-function SessionPicker({
-  cfg,
-  directory,
-  onAttach,
-}: {
-  cfg: ServerConfig;
-  directory: string;
-  onAttach: (sessionId: string) => void;
-}) {
-  const [sessions, setSessions] = useState<SessionInfo[]>([]);
-  const [selected, setSelected] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const output = await listSessions(cfg, { directory, limit: 20, archived: false });
-        if (cancelled) return;
-        setSessions(output.data);
-        setSelected((prev) => prev || output.data[0]?.id || '');
-      } catch (err) {
-        if (!cancelled) setError(describeError(err).title);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [cfg, directory]);
-
-  if (error) return <p className="px-4 py-2 text-xs text-red-400">{error}</p>;
-  if (sessions.length === 0) return null;
-
-  return (
-    <div className="flex items-center gap-2 border-b border-neutral-900 px-4 py-2">
-      <span className="text-[11px] text-neutral-500">Recent in this directory:</span>
-      <select
-        className="max-w-56 flex-1 truncate rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-200"
-        value={selected}
-        onChange={(e) => setSelected(e.target.value)}
-      >
-        {sessions.map((session) => (
-          <option key={session.id} value={session.id}>
-            {session.title || session.id}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        disabled={!selected}
-        onClick={() => onAttach(selected)}
-        className="rounded bg-neutral-800 px-2 py-1 text-[11px] text-neutral-200 hover:bg-neutral-700 disabled:opacity-40"
-      >
-        Open
-      </button>
-    </div>
-  );
-}
 
 export function ChatPane({
   cfg,
@@ -114,6 +53,7 @@ export function ChatPane({
   const [showDiff, setShowDiff] = useState(false);
   const [errorDismissed, setErrorDismissed] = useState(false);
   const dirInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Previous directory for `cd -` (render-phase adjustment pattern).
   const [prevDir, setPrevDir] = useState<string | null>(null);
@@ -233,7 +173,13 @@ export function ChatPane({
       )}
 
       {!pane.sessionId && (
-        <SessionPicker cfg={cfg} directory={pane.directory} onAttach={(id) => onSessionChange(pane.id, id)} />
+        <SessionBrowser
+          cfg={cfg}
+          directory={pane.directory}
+          onOpen={(id) => onSessionChange(pane.id, id)}
+          onCd={(dir) => onDirectoryChange(pane.id, dir)}
+          onStartNew={() => textareaRef.current?.focus()}
+        />
       )}
 
       {/* Messages */}
@@ -256,6 +202,9 @@ export function ChatPane({
         onSend={handleSend}
         onInterrupt={() => void chat.interrupt()}
         onFocusDirectory={focusDirectory}
+        registerTextarea={(el) => {
+          textareaRef.current = el;
+        }}
         busy={chat.busy}
         busyAction={chat.busyAction}
         agents={chat.agents}
