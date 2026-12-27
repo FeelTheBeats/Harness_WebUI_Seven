@@ -18,17 +18,23 @@ import {
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
 // Module-level dedupe: StrictMode double-mount must share one request.
+// Only successes stay cached — a failed fetch (e.g. dev server restarted
+// without the endpoint yet) must be retryable on the next effect run.
 let devAuthPromise: Promise<Partial<ServerConfig> | null> | null = null;
 function fetchDevServiceAuth(): Promise<Partial<ServerConfig> | null> {
   devAuthPromise ??= (async () => {
     try {
       const response = await fetch('/__seven__/service-auth');
       if (!response.ok) return null;
-      return (await response.json()) as Partial<ServerConfig>;
+      const discovered = (await response.json()) as Partial<ServerConfig>;
+      return discovered.password ? discovered : null;
     } catch {
       return null; // Dev endpoint unavailable (e.g. preview) — manual entry remains.
     }
-  })();
+  })().then((result) => {
+    if (!result) devAuthPromise = null;
+    return result;
+  });
   return devAuthPromise;
 }
 
@@ -75,11 +81,6 @@ export function useServerConnection(): ServerConnection {
   }, [draft]);
 
   const disconnect = useCallback(() => {
-    try {
-      sessionStorage.setItem('seven.autofill.dismissed', '1');
-    } catch {
-      // ignore unavailable storage
-    }
     clearServerConfig();
     invalidateClient();
     setActiveConfig(null);
@@ -111,14 +112,6 @@ export function useServerConnection(): ServerConnection {
       return;
     }
     if (!import.meta.env.DEV) return;
-    try {
-      if (sessionStorage.getItem('seven.autofill.dismissed') === '1') {
-        setAutofillNote('Auto-fill dismissed for this tab (Disconnect was clicked).');
-        return;
-      }
-    } catch {
-      // sessionStorage unavailable — autofill proceeds.
-    }
     void fetchDevServiceAuth().then((discovered) => {
       if (discovered?.password && discovered.baseUrl) {
         const cfg: ServerConfig = {
