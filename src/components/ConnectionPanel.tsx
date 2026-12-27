@@ -47,16 +47,16 @@ export function ConnectionPanel({
   const url = displayUrl ?? draft.baseUrl;
   const dotClass =
     status === 'connected'
-      ? 'bg-emerald-400'
+      ? 'bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.9)]'
       : status === 'error'
-        ? 'bg-red-500'
+        ? 'bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.8)]'
         : status === 'connecting'
-          ? 'animate-pulse bg-amber-400'
+          ? 'animate-pulse bg-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.9)]'
           : 'bg-neutral-600';
   const showNote = autofillNote?.includes('unavailable');
 
   return (
-    <section className="rounded-lg border border-neutral-800 bg-neutral-950 px-4 py-3">
+    <section className="glass-panel rounded-2xl px-4 py-3 shadow-lg">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
         <span className="text-sm font-medium text-neutral-200">
@@ -83,7 +83,7 @@ export function ConnectionPanel({
             onClick={onToggleTheme}
             title={themeMode === 'dark' ? 'Switch to light theme (Alt+L)' : 'Switch to dark theme (Alt+L)'}
             aria-label={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            className="shrink-0 rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-900"
+            className="shrink-0 rounded-full border border-neutral-700 px-2.5 py-1 text-[11px] text-neutral-300 shadow-sm hover:bg-neutral-900"
           >
             {themeMode === 'dark' ? '☀ Light' : '☾ Dark'}
           </button>

@@ -62,7 +62,7 @@ export function Composer({
             ? 'Message… (Enter send · /cd <path> · Ctrl+L directory)'
             : 'Message… (catalogs loading for this directory)'
         }
-        className="w-full resize-y rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-neutral-500 focus:outline-none"
+        className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner placeholder:text-neutral-600 focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] focus:outline-none"
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <select

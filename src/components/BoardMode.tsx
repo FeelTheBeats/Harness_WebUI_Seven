@@ -84,7 +84,11 @@ function SessionCard({
   }
 
   return (
-    <div className="relative rounded border border-neutral-800 bg-neutral-950 hover:bg-neutral-900">
+    <div
+      className={`relative rounded-2xl border bg-gradient-to-b from-neutral-900 to-neutral-950 shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-2xl ${
+        bookmark.favorite ? 'border-amber-700/60' : 'border-neutral-800'
+      }`}
+    >
       <button
         type="button"
         data-testid="session-card"
@@ -92,7 +96,10 @@ function SessionCard({
         className="block w-full p-3 pr-12 text-left"
       >
         <span className="flex items-start gap-2">
-          <span className="min-w-0 flex-1 truncate font-medium text-neutral-100" title={title}>
+          <span
+            className="min-w-0 flex-1 truncate font-medium tracking-tight text-neutral-100"
+            title={title}
+          >
             {title}
           </span>
           {isBusy && (
@@ -134,7 +141,9 @@ function SessionCard({
         title={bookmark.favorite ? '取消收藏' : '收藏'}
         onClick={() => sessionBookmarks.toggleFavorite(session.id)}
         className={`absolute right-2 top-2 rounded px-1 text-base leading-none ${
-          bookmark.favorite ? 'text-amber-400' : 'text-neutral-500 hover:text-amber-300'
+          bookmark.favorite
+            ? 'scale-110 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.65)]'
+            : 'text-neutral-500 hover:text-amber-300'
         }`}
       >
         {bookmark.favorite ? '★' : '☆'}
@@ -166,7 +175,7 @@ function SessionCard({
             placeholder="写个备注，回车保存…"
             aria-label="Session note"
             data-testid="session-note-input"
-            className="min-w-0 flex-1 truncate rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-100 focus:border-amber-600 focus:outline-none"
+            className="min-w-0 flex-1 truncate rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-100 focus:border-amber-600 focus:outline-none"
           />
           <button
             type="button"
@@ -301,7 +310,7 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
           onChange={(event) => setSearch(event.target.value)}
           placeholder="搜索会话（标题/目录/模型/备注）…"
           aria-label="搜索会话"
-          className="min-w-0 flex-1 rounded border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
+          className="min-w-0 flex-1 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 shadow-sm placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
         />
         <button
           type="button"
@@ -311,8 +320,8 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
           title="只看收藏的会话"
           className={
             favOnly
-              ? 'shrink-0 rounded border border-amber-600 bg-amber-950/40 px-3 py-2 text-xs font-medium text-amber-300'
-              : 'shrink-0 rounded border border-neutral-700 px-3 py-2 text-xs text-neutral-400 hover:bg-neutral-900'
+              ? 'shrink-0 rounded-full border border-amber-600 bg-amber-950/40 px-3 py-2 text-xs font-medium text-amber-300'
+              : 'shrink-0 rounded-full border border-neutral-700 px-3 py-2 text-xs text-neutral-400 hover:bg-neutral-900'
           }
         >
           ★ 只看收藏
@@ -350,8 +359,8 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
         !error &&
         filteredGroups.map((group) => (
           <section key={group.directory} className="space-y-2">
-            <div className="flex items-baseline gap-2">
-              <h3 className="truncate text-sm font-semibold text-neutral-200">
+            <div className="flex items-center gap-2">
+              <h3 className="truncate text-sm font-semibold tracking-tight text-neutral-200">
                 {directoryBaseName(group.directory)}
               </h3>
               <span
@@ -360,7 +369,7 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
               >
                 {group.directory}
               </span>
-              <span className="shrink-0 text-xs text-neutral-500">
+              <span className="shrink-0 rounded-full bg-neutral-900 px-2 py-0.5 text-[11px] text-neutral-400">
                 ({group.sessions.length})
               </span>
             </div>

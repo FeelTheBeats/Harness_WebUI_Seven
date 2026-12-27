@@ -238,12 +238,12 @@ export function Dashboard({ cfg }: DashboardProps) {
   );
 
   const toolButton =
-    'rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 hover:bg-neutral-900';
+    'rounded-full border border-neutral-700/80 bg-neutral-900/60 px-3.5 py-1.5 text-xs text-neutral-300 shadow-sm backdrop-blur hover:bg-neutral-800';
 
   const modeButton = (active: boolean) =>
     active
-      ? 'bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-900'
-      : 'px-3 py-1.5 text-xs text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200';
+      ? 'rounded-full bg-neutral-100 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 shadow'
+      : 'rounded-full px-3.5 py-1.5 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -251,7 +251,7 @@ export function Dashboard({ cfg }: DashboardProps) {
         <div
           role="tablist"
           aria-label="Dashboard mode"
-          className="flex overflow-hidden rounded border border-neutral-700"
+          className="flex gap-0.5 overflow-hidden rounded-full border border-neutral-700/70 bg-neutral-900/70 p-0.5 shadow-inner backdrop-blur"
         >
           <button
             type="button"
@@ -311,7 +311,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       <GlobalPermissionInbox cfg={cfg} />
 
       {mode === 'board' ? (
-        <div className="min-h-[480px] flex-1 overflow-y-auto rounded-lg border border-neutral-800 p-4">
+        <div className="min-h-[480px] flex-1 overflow-y-auto rounded-2xl border border-neutral-800/80 bg-neutral-950/50 p-4 shadow-2xl backdrop-blur">
           <BoardMode
             cfg={cfg}
             additionalDirectories={leaves.map((leaf) => leaf.directory)}
@@ -319,7 +319,7 @@ export function Dashboard({ cfg }: DashboardProps) {
           />
         </div>
       ) : (
-        <div className="min-h-[480px] flex-1 rounded-lg border border-neutral-800">
+        <div className="min-h-[480px] flex-1 rounded-2xl border border-neutral-800/80 bg-neutral-950/60 shadow-2xl">
           <SplitContainer
             node={layout.tree}
             renderLeaf={renderLeaf}

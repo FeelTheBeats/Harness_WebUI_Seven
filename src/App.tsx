@@ -15,10 +15,10 @@ function App() {
   const connected = status === 'connected' && activeConfig !== null;
 
   return (
-    <main className="flex min-h-screen flex-col bg-neutral-950 text-neutral-100">
+    <main className="app-bg flex min-h-screen flex-col text-neutral-100">
       <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 px-4 py-5">
         <header>
-          <h1 className="text-xl font-semibold">Seven Agents Dashboard</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-100">Seven Agents Dashboard</h1>
           <p className="mt-1 text-sm text-neutral-500">
             Multiple independent OpenCode sessions, side by side — each pane
             owns its directory, model, agent, and approvals.

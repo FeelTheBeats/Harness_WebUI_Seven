@@ -246,7 +246,7 @@ export function DirectoryField({
 
   return (
     <div className="relative">
-      <div className="flex items-center gap-1.5 rounded border border-neutral-800 bg-neutral-900/60 px-2 transition-colors focus-within:border-emerald-700">
+      <div className="flex items-center gap-1.5 rounded-xl border border-neutral-800 bg-neutral-900/70 px-2 shadow-inner transition-all focus-within:border-emerald-600 focus-within:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]">
         <span
           aria-hidden="true"
           title={directory}

@@ -103,7 +103,13 @@ function SessionRow({
   }
 
   return (
-    <div className={`rounded ${highlighted ? 'bg-neutral-800' : 'hover:bg-neutral-900'}`}>
+    <div
+      className={`rounded-lg border-l-2 ${
+        highlighted
+          ? 'border-emerald-400 bg-neutral-800 shadow-sm'
+          : 'border-transparent hover:bg-neutral-900'
+      }`}
+    >
       <div className="flex w-full items-center gap-1">
         <button
           type="button"

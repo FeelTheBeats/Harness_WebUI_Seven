@@ -115,7 +115,7 @@ function MessageRow({ message }: { message: SessionMessageInfo }) {
     case 'user':
       return (
         <div className="flex justify-end">
-          <div className="max-w-[85%] rounded-lg bg-neutral-800 px-3 py-2">
+          <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-gradient-to-br from-neutral-800 to-neutral-900 px-3 py-2 shadow-md">
             <div className="whitespace-pre-wrap break-words text-sm text-neutral-100">
               {message.text}
             </div>
@@ -222,7 +222,7 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession }: M
   }
 
   return (
-    <div ref={scrollRef} className="h-full space-y-4 overflow-y-auto px-4 py-4">
+    <div ref={scrollRef} data-msg-list className="h-full space-y-4 overflow-y-auto px-4 py-4">
       {messages.map((message) => (
         <MessageRow key={message.id} message={message} />
       ))}
