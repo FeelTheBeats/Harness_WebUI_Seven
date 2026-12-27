@@ -109,6 +109,34 @@ export function DirectoryField({
    *  (the user can `ls` to look). Understands a leading `cd ` prefix. */
   async function completeWithTab() {
     const trimmed = text.trim();
+
+    // Command-position completion (no space typed yet): complete command
+    // names first, like a shell. `l` -> `ls`, `pw` -> `pwd`, `open` -> `open `.
+    if (trimmed && !/\s/.test(trimmed)) {
+      const COMMANDS = ['cd', 'ls', 'pwd', 'open', 'new', 'clear', 'help'];
+      const cmdMatches = COMMANDS.filter((c) => c.startsWith(trimmed.toLowerCase()));
+      if (cmdMatches.length === 1) {
+        const m = cmdMatches[0];
+        setText(m === 'cd' || m === 'open' ? `${m} ` : m);
+        return;
+      }
+      if (cmdMatches.length > 1) {
+        let common = cmdMatches[0];
+        for (const m of cmdMatches.slice(1)) {
+          let i = 0;
+          while (i < common.length && i < m.length && common[i] === m[i]) i++;
+          common = common.slice(0, i);
+          if (!common) break;
+        }
+        if (common.length > trimmed.length) {
+          setText(common);
+          return;
+        }
+        if (common) return; // ambiguous (e.g. `c` -> cd/clear): let user `ls`/type more
+      }
+      // No command match: fall through to path completion (bare directory name).
+    }
+
     const hasCdPrefix = /^\s*cd\s+/.test(text);
     const pathText = trimmed.startsWith('cd ')
       ? trimmed.slice(3).trimStart()

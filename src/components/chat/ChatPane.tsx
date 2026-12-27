@@ -318,9 +318,9 @@ export function ChatPane({
         </div>
       )}
 
-      {!pane.sessionId && (
-        <TerminalLog lines={termLines} currentDirectory={pane.directory} />
-      )}
+      {/* Terminal output is always available (ls/pwd work in bound panes too);
+          it renders nothing while the log is empty. */}
+      <TerminalLog lines={termLines} currentDirectory={pane.directory} />
       {!pane.sessionId && (
         <SessionBrowser
           ref={sessionBrowserRef}
