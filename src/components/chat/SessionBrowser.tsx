@@ -1,7 +1,7 @@
 // Terminal-like session picker for an empty pane: lists sessions in the
 // current directory (newest first) plus subdirectories containing sessions.
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { SessionInfo } from '@opencode/client/promise';
 
@@ -228,8 +228,58 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
   const currentCursor = cursorStack[cursorStack.length - 1];
   const pageIndex = cursorStack.length;
 
+  const [pageInput, setPageInput] = useState('1');
+  const jumpingRef = useRef(false);
+  useEffect(() => {
+    setPageInput(String(pageIndex + 1));
+  }, [pageIndex]);
+
+  const fetchSessionsPage = useCallback(
+    async (cursor?: string) =>
+      listSessions(cfg, {
+        directory,
+        limit: PAGE_SIZE,
+        order: 'desc',
+        archived: false,
+        cursor,
+      }),
+    [cfg, directory],
+  );
+
+  /** Jump to a 1-based page number (forward jumps walk server cursors). */
+  const jumpToPage = useCallback(
+    async (page1Based: number) => {
+      const target = Math.floor(page1Based) - 1;
+      if (!Number.isFinite(target) || target < 0 || target === pageIndex || jumpingRef.current) return;
+      navActiveRef.current = false;
+      if (target < pageIndex) {
+        setCursorState({ directory, stack: cursorStack.slice(0, target) });
+        return;
+      }
+      jumpingRef.current = true;
+      try {
+        const stack = [...cursorStack];
+        let next: string | null = nextCursor;
+        let guard = 0;
+        while (stack.length < target && next && guard++ < 50) {
+          const token: string = next;
+          const out = await fetchSessionsPage(token);
+          if (out.data.length === 0) break; // ran past the end
+          stack.push(token);
+          next = out.cursor.next ?? null;
+        }
+        setCursorState({ directory, stack });
+      } catch {
+        // The effect fetch for the settled page will surface any error.
+      } finally {
+        jumpingRef.current = false;
+      }
+    },
+    [cursorStack, directory, fetchSessionsPage, nextCursor, pageIndex],
+  );
+
   const goNextPage = () => {
-    if (!nextCursor || loading) return;
+    if (!nextCursor || sessions.length < PAGE_SIZE || loading) return;
     navActiveRef.current = false;
     setCursorState((prev) =>
       prev.directory === directory
@@ -255,13 +305,7 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
     navActiveRef.current = false;
     (async () => {
       try {
-        const output = await listSessions(cfg, {
-          directory,
-          limit: PAGE_SIZE,
-          order: 'desc',
-          archived: false,
-          cursor: currentCursor,
-        });
+        const output = await fetchSessionsPage(currentCursor);
         if (cancelled) return;
         const sorted = [...output.data].sort(
           (a, b) => sessionTimestamp(b) - sessionTimestamp(a),
@@ -320,6 +364,9 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
   }, [cfg, directory]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    // Keys typed into embedded inputs (page number, note editor) belong to
+    // those controls — never interpret them as list navigation/open.
+    if ((event.target as HTMLElement).closest('input, textarea, select')) return;
     if (event.key === 'PageDown' || event.key === 'ArrowRight') {
       event.preventDefault();
       goNextPage();
@@ -427,6 +474,42 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
         >
           {favOnly ? '★' : '☆'} 收藏
         </button>
+        {/* Pager lives in the header so its position never moves between pages. */}
+        <span className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            data-testid="session-browser-prev"
+            aria-label="Previous page"
+            disabled={pageIndex === 0 || loading}
+            onClick={goPrevPage}
+            className="rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] leading-tight text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
+          >
+            ‹
+          </button>
+          <input
+            value={pageInput}
+            data-testid="session-browser-page"
+            inputMode="numeric"
+            aria-label="Page number"
+            title="输入页码后回车跳转"
+            onChange={(e) => setPageInput(e.target.value.replace(/^\D+/g, '').slice(0, 4))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void jumpToPage(Number(pageInput));
+            }}
+            onBlur={() => setPageInput(String(pageIndex + 1))}
+            className="w-10 rounded border border-neutral-700 bg-neutral-900 px-1 py-0.5 text-center text-[11px] text-neutral-200 focus:border-neutral-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            data-testid="session-browser-next"
+            aria-label="Next page"
+            disabled={!nextCursor || sessions.length < PAGE_SIZE || loading}
+            onClick={goNextPage}
+            className="rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] leading-tight text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
+          >
+            ›
+          </button>
+        </span>
       </div>
 
       <button
@@ -459,7 +542,9 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
         </p>
       )}
 
-      <div className="space-y-0.5">
+      {/* Reserve a full page of height so last-page rows disappearing never
+          shifts the layout below (pager itself is in the fixed header). */}
+      <div className="min-h-[300px] space-y-0.5">
         {visibleSessions.map((session, index) => (
           <SessionRow
             key={session.id}
@@ -474,35 +559,6 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
           />
         ))}
       </div>
-
-      {!loading && !error && sessions.length > 0 && (
-        <div className="flex items-center gap-2 pt-1">
-          <button
-            type="button"
-            data-testid="session-browser-prev"
-            aria-label="Previous page"
-            disabled={pageIndex === 0}
-            onClick={goPrevPage}
-            className="rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
-          >
-            ‹ Prev
-          </button>
-          <span data-testid="session-browser-page" className="text-[11px] text-neutral-500">
-            Page {pageIndex + 1}
-          </span>
-          <span className="flex-1" />
-          <button
-            type="button"
-            data-testid="session-browser-next"
-            aria-label="Next page"
-            disabled={!nextCursor || sessions.length < PAGE_SIZE}
-            onClick={goNextPage}
-            className="rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
-          >
-            Next ›
-          </button>
-        </div>
-      )}
 
       {subdirs.length > 0 && (
         <div className="space-y-0.5 border-t border-neutral-900 pt-1">
