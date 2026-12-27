@@ -70,20 +70,29 @@ export function DirectoryField({
   const sessionNavRef = useRef(false);
   const [commitError, setCommitError] = useState<string | null>(null);
 
-  // Reflect external directory changes (e.g. /cd from the composer) when not editing:
-  // the prompt line goes back to empty (like a fresh terminal line).
+  // Reflect external directory changes (e.g. /cd from the composer) when the
+  // prompt is not focused: the line goes back to empty (fresh terminal line).
+  // Deliberately NOT tied to focus loss — switching windows must not eat a
+  // half-typed command.
   useEffect(() => {
-    if (!focused) setText('');
-  }, [directory, focused]);
+    if (document.activeElement !== inputRef.current) setText('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directory]);
 
   // Fetch completions for the directory portion of the current text.
+  // Understands a leading `cd ` command prefix (`cd L<Tab>`, `cd /<Tab>`...)
+  // exactly like a shell prompt would.
   useEffect(() => {
     if (!focused) return;
     const trimmed = text.trim();
-    if (!trimmed) return;
-    const slash = trimmed.lastIndexOf('/');
-    const dirPart = slash >= 0 ? trimmed.slice(0, slash + 1) : '.';
-    const prefix = slash >= 0 ? trimmed.slice(slash + 1) : trimmed;
+    const pathText = trimmed.startsWith('cd ')
+      ? trimmed.slice(3).trimStart()
+      : trimmed === 'cd'
+        ? ''
+        : trimmed;
+    const slash = pathText.lastIndexOf('/');
+    const dirPart = slash >= 0 ? pathText.slice(0, slash + 1) : '.';
+    const prefix = slash >= 0 ? pathText.slice(slash + 1) : pathText;
     const targetDir = resolveDirectoryInput(dirPart, directory);
     if (!targetDir) return;
 
@@ -141,8 +150,9 @@ export function DirectoryField({
   }
 
   function acceptCompletion(name: string) {
-    const next = `${listDir === '/' ? '' : listDir}/${name}/`;
-    setText(next);
+    const completed = `${listDir === '/' ? '' : listDir}/${name}/`;
+    // Preserve a typed `cd ` prefix, like shell completion would.
+    setText(/^\s*cd\s+/.test(text) ? `cd ${completed}` : completed);
     setHighlight(-1);
   }
 
@@ -241,9 +251,11 @@ export function DirectoryField({
           }}
           onFocus={() => setFocused(true)}
           onBlur={() => {
+            // Losing focus (clicking away, switching windows) must NOT
+            // execute or clear the half-typed line — shells keep it.
             setFocused(false);
             setCompletions([]);
-            commit(text);
+            setHighlight(-1);
           }}
           onKeyDown={onKeyDown}
           spellCheck={false}
