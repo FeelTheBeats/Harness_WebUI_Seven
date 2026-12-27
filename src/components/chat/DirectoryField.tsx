@@ -1,4 +1,4 @@
-// Keyboard-first directory control (cd semantics) with visual completions.
+// Keyboard-first directory control (cd semantics) with silent Tab completion.
 // Type an absolute/relative path or a `cd ...` command; subdirectories of the
 // directory being typed complete in a dropdown (↑/↓ + Enter/Tab to accept,
 // Esc to revert). Parent (`..`), home (`~`) and recent project directories
@@ -62,10 +62,6 @@ export function DirectoryField({
   // Terminal-like: the prompt starts empty; the current directory shows in
   // the prompt prefix and via the `pwd` command, not as pre-filled text.
   const [text, setText] = useState('');
-  const [focused, setFocused] = useState(false);
-  const [completions, setCompletions] = useState<string[]>([]);
-  const [highlight, setHighlight] = useState(-1);
-  const [listDir, setListDir] = useState(directory);
   const inputRef = useRef<HTMLInputElement>(null);
   const sessionNavRef = useRef(false);
   const [commitError, setCommitError] = useState<string | null>(null);
@@ -79,44 +75,8 @@ export function DirectoryField({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [directory]);
 
-  // Fetch completions for the directory portion of the current text.
-  // Understands a leading `cd ` command prefix (`cd L<Tab>`, `cd /<Tab>`...)
-  // exactly like a shell prompt would.
-  useEffect(() => {
-    if (!focused) return;
-    const trimmed = text.trim();
-    const pathText = trimmed.startsWith('cd ')
-      ? trimmed.slice(3).trimStart()
-      : trimmed === 'cd'
-        ? ''
-        : trimmed;
-    const slash = pathText.lastIndexOf('/');
-    const dirPart = slash >= 0 ? pathText.slice(0, slash + 1) : '.';
-    const prefix = slash >= 0 ? pathText.slice(slash + 1) : pathText;
-    const targetDir = resolveDirectoryInput(dirPart, directory);
-    if (!targetDir) return;
-
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      listSubdirectoryNames(cfg, targetDir)
-        .then((names) => {
-          if (cancelled) return;
-          const filtered = prefix
-            ? names.filter((n) => n.toLowerCase().startsWith(prefix.toLowerCase()))
-            : names;
-          setListDir(targetDir);
-          setCompletions(filtered.slice(0, 8));
-          setHighlight(-1);
-        })
-        .catch(() => {
-          if (!cancelled) setCompletions([]);
-        });
-    }, 180);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [cfg, directory, focused, text]);
+  // No completion popup: Tab completes silently (below), and `ls` is the
+  // way to look at a directory — like a plain shell prompt.
 
   async function commit(raw: string, focusOnward = false) {
     const resolved =
@@ -144,50 +104,72 @@ export function DirectoryField({
     if (focusOnward) onCommitted?.(raw);
   }
 
-  /** Completions are "active" only while typing a path other than the current directory. */
-  function completionsActive(): boolean {
-    return completions.length > 0 && resolveDirectoryInput(text, directory) !== directory;
-  }
-
-  function acceptCompletion(name: string) {
-    const completed = `${listDir === '/' ? '' : listDir}/${name}/`;
-    // Preserve a typed `cd ` prefix, like shell completion would.
-    setText(/^\s*cd\s+/.test(text) ? `cd ${completed}` : completed);
-    setHighlight(-1);
+  /** Silent Tab completion: fill the unique match (with `/`), or the common
+   *  prefix of several matches; if neither progresses, leave the line alone
+   *  (the user can `ls` to look). Understands a leading `cd ` prefix. */
+  async function completeWithTab() {
+    const trimmed = text.trim();
+    const hasCdPrefix = /^\s*cd\s+/.test(text);
+    const pathText = trimmed.startsWith('cd ')
+      ? trimmed.slice(3).trimStart()
+      : trimmed === 'cd'
+        ? ''
+        : trimmed;
+    const slash = pathText.lastIndexOf('/');
+    const dirPart = slash >= 0 ? pathText.slice(0, slash + 1) : '';
+    const prefix = slash >= 0 ? pathText.slice(slash + 1) : pathText;
+    const targetDir = resolveDirectoryInput(dirPart === '' ? '.' : dirPart, directory);
+    if (!targetDir) return;
+    let names: string[];
+    try {
+      names = await listSubdirectoryNames(cfg, targetDir);
+    } catch {
+      return;
+    }
+    const matches = prefix
+      ? names.filter((n) => n.toLowerCase().startsWith(prefix.toLowerCase()))
+      : names;
+    if (matches.length === 0) return;
+    let completedName: string;
+    if (matches.length === 1) {
+      completedName = `${matches[0]}/`;
+    } else {
+      let common = matches[0];
+      for (const m of matches.slice(1)) {
+        let i = 0;
+        while (i < common.length && i < m.length && common[i] === m[i]) i++;
+        common = common.slice(0, i);
+        if (!common) break;
+      }
+      if (common === prefix) return; // no progress — user can `ls`
+      completedName = common;
+    }
+    const completedPath = `${dirPart}${completedName}`;
+    setText(hasCdPrefix ? `cd ${completedPath}` : completedPath);
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'ArrowDown') {
-      if (completionsActive()) {
-        e.preventDefault();
-        setHighlight((h) => (h + 1) % completions.length);
-      } else if (onNavigateSessions?.(1)) {
+      if (onNavigateSessions?.(1)) {
         e.preventDefault();
         sessionNavRef.current = true;
       }
     } else if (e.key === 'ArrowUp') {
-      if (completionsActive()) {
-        e.preventDefault();
-        setHighlight((h) => (h <= 0 ? completions.length - 1 : h - 1));
-      } else if (onNavigateSessions?.(-1)) {
+      if (onNavigateSessions?.(-1)) {
         e.preventDefault();
         sessionNavRef.current = true;
       }
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      const pick = highlight >= 0 ? completions[highlight] : completions[0];
-      if (pick) acceptCompletion(pick);
+      void completeWithTab();
     } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       onCreateSessionHere?.();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const pick = completionsActive() && highlight >= 0 ? completions[highlight] : undefined;
       const trimmed = text.trim();
       const openMatch = trimmed.match(/^(?:open\s+)?(\d+)$/);
-      if (pick) {
-        acceptCompletion(pick);
-      } else if (sessionNavRef.current && onOpenHighlightedSession?.()) {
+      if (sessionNavRef.current && onOpenHighlightedSession?.()) {
         sessionNavRef.current = false;
         setText('');
       } else if (openMatch && onOpenSessionByIndex?.(Number(openMatch[1]))) {
@@ -207,7 +189,6 @@ export function DirectoryField({
     } else if (e.key === 'Escape') {
       sessionNavRef.current = false;
       setText('');
-      setCompletions([]);
       inputRef.current?.blur();
     }
   }
@@ -249,19 +230,11 @@ export function DirectoryField({
             setCommitError(null);
             setText(e.target.value);
           }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => {
-            // Losing focus (clicking away, switching windows) must NOT
-            // execute or clear the half-typed line — shells keep it.
-            setFocused(false);
-            setCompletions([]);
-            setHighlight(-1);
-          }}
           onKeyDown={onKeyDown}
           spellCheck={false}
           placeholder="cd <path> · ls · pwd · open <n> · help"
-          aria-label="Pane directory (type a path or cd command, ↑↓ to complete)"
-          title="Terminal prompt — type a path, relative path, or cd command. ↑/↓ complete/select, Enter accepts/commits/opens, Esc reverts."
+          aria-label="Pane terminal prompt (cd/ls/pwd/open commands, Tab completes, arrows select session)"
+          title="Terminal prompt — type cd/ls/pwd/open commands. ↑/↓ select a session, Tab silently completes the path, Enter runs/opens, Esc clears the line."
           className="min-w-0 flex-1 truncate bg-transparent py-1 font-mono text-[11px] text-neutral-200 focus:outline-none"
         />
       </div>
@@ -269,30 +242,6 @@ export function DirectoryField({
         <p role="alert" className="mt-1 text-[11px] text-red-400">
           {commitError}
         </p>
-      )}
-
-      {focused && completions.length > 0 && (
-        <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-44 overflow-y-auto rounded border border-neutral-700 bg-neutral-900 py-1 shadow-xl">
-          {completions.map((name, i) => (
-            <li key={name}>
-              <button
-                type="button"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  acceptCompletion(name);
-                  inputRef.current?.focus();
-                }}
-                className={
-                  i === highlight
-                    ? 'block w-full truncate bg-neutral-800 px-2 py-1 text-left font-mono text-[11px] text-neutral-100'
-                    : 'block w-full truncate px-2 py-1 text-left font-mono text-[11px] text-neutral-400 hover:bg-neutral-800'
-                }
-              >
-                {name}/
-              </button>
-            </li>
-          ))}
-        </ul>
       )}
 
       <div className="mt-1 flex flex-wrap gap-1">
@@ -303,7 +252,7 @@ export function DirectoryField({
             title={chip.title}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
-              setText(chip.value);
+              setText('');
               if (chip.value !== directory) onCommitDirectory(chip.value);
             }}
             className="rounded border border-neutral-800 bg-neutral-900/70 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400 hover:border-neutral-600 hover:text-neutral-200"
