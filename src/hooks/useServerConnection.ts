@@ -70,14 +70,41 @@ export function useServerConnection(): ServerConnection {
     setDraft((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  // Auto-connect once on mount when a password was persisted previously.
+  // Auto-connect once on mount: persisted password wins; in dev mode the
+  // Vite plugin can supply the local service credentials (autofill).
   useEffect(() => {
     if (autoTriedRef.current) return;
     autoTriedRef.current = true;
     const loaded = loadServerConfig();
     if (loaded.password) {
       void connect(loaded);
+      return;
     }
+    if (!import.meta.env.DEV) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch('/__seven__/service-auth');
+        if (!response.ok || cancelled) return;
+        const discovered = (await response.json()) as Partial<ServerConfig>;
+        if (discovered.password && discovered.baseUrl) {
+          const cfg: ServerConfig = {
+            baseUrl: discovered.baseUrl,
+            username: discovered.username || 'opencode',
+            password: discovered.password,
+          };
+          if (!cancelled) {
+            setDraft(cfg);
+            void connect(cfg);
+          }
+        }
+      } catch {
+        // Dev endpoint unavailable (e.g. preview) — manual entry remains.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [connect]);
 
   return {

@@ -120,6 +120,7 @@ export function ConnectionPanel({
         Start a server with <code className="text-neutral-300">opencode serve --port 4096</code> or use
         the shared background service (<code className="text-neutral-300">opencode service status</code>).
         Localhost origins are allowed by default — no <code className="text-neutral-300">--cors</code> needed.
+        In dev mode the local service URL + password are auto-filled on open.
       </p>
     </section>
   );
