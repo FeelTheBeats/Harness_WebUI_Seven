@@ -204,6 +204,7 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
   const [error, setError] = useState<DisplayError | null>(null);
   const [search, setSearch] = useState('');
   const [favOnly, setFavOnly] = useState(false);
+  const [showChildren, setShowChildren] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const favoriteIds = useFavoriteSessionIds();
 
@@ -245,7 +246,13 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
 
       const results = await Promise.allSettled(
         directories.map((directory) =>
-          listSessions(cfg, { directory, limit: 30, archived: false, order: 'desc' }),
+          listSessions(cfg, {
+            directory,
+            limit: 30,
+            archived: false,
+            order: 'desc',
+            parentID: showChildren ? undefined : null,
+          }),
         ),
       );
       if (cancelled) return;
@@ -262,7 +269,7 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
     return () => {
       cancelled = true;
     };
-  }, [cfg, additionalDirectoriesKey, retryNonce]);
+  }, [cfg, additionalDirectoriesKey, retryNonce, showChildren]);
 
   const filteredGroups = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -325,6 +332,20 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
           }
         >
           ★ 只看收藏
+        </button>
+        <button
+          type="button"
+          data-testid="board-children-toggle"
+          aria-pressed={showChildren}
+          onClick={() => setShowChildren((v) => !v)}
+          title="显示子会话"
+          className={
+            showChildren
+              ? 'shrink-0 rounded-full border border-amber-600 bg-amber-950/40 px-3 py-2 text-xs font-medium text-amber-300'
+              : 'shrink-0 rounded-full border border-neutral-700 px-3 py-2 text-xs text-neutral-400 hover:bg-neutral-900'
+          }
+        >
+          含子会话
         </button>
       </div>
 

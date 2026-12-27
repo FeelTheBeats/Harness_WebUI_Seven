@@ -240,6 +240,8 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
     setPageInput(String(pageIndex + 1));
   }, [pageIndex]);
 
+  const [showChildren, setShowChildren] = useState(false);
+
   const fetchSessionsPage = useCallback(
     async (cursor?: string) =>
       listSessions(cfg, {
@@ -247,9 +249,11 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
         limit: PAGE_SIZE,
         order: 'desc',
         archived: false,
+        // Server-side: parentID=null returns root sessions only.
+        parentID: showChildren ? undefined : null,
         cursor,
       }),
-    [cfg, directory],
+    [cfg, directory, showChildren],
   );
 
   /** Jump to a 1-based page number (forward jumps walk server cursors). */
@@ -332,7 +336,7 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
     return () => {
       cancelled = true;
     };
-  }, [cfg, directory, currentCursor]);
+  }, [fetchSessionsPage, currentCursor]);
 
   // Subdirectory session counts (independent of pagination).
   useEffect(() => {
@@ -351,6 +355,7 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
                 directory: joinDirectory(directory, name),
                 limit: 30,
                 archived: false,
+                parentID: showChildren ? undefined : null,
               });
               return { name, count: output.data.length };
             } catch {
@@ -367,7 +372,7 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
     return () => {
       cancelled = true;
     };
-  }, [cfg, directory]);
+  }, [cfg, directory, showChildren]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Keys typed into embedded inputs (page number, note editor) belong to
@@ -479,6 +484,25 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
           }`}
         >
           {favOnly ? '★' : '☆'} 收藏
+        </button>
+        <button
+          type="button"
+          data-testid="session-browser-children-toggle"
+          aria-pressed={showChildren}
+          title="显示子会话"
+          onClick={() => {
+            setShowChildren((v) => !v);
+            setCursorState({ directory, stack: [] });
+            setHighlight(0);
+            navActiveRef.current = false;
+          }}
+          className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] leading-tight ${
+            showChildren
+              ? 'border-amber-600 text-amber-300'
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-200'
+          }`}
+        >
+          含子会话
         </button>
         {/* Pager lives in the header so its position never moves between pages. */}
         <span className="flex shrink-0 items-center gap-1">
