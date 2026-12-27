@@ -1,6 +1,6 @@
 # IMPLEMENTATION_PLAN — OpenCode 多 Session 分屏看板分阶段实施计划
 
-> 文档版本：v1.0 | 编写日期：2026-12-27 | 基座结论：Fork 官方 OpenCode（MIT，取 Server+Client），前端独立新建（React+Vite 消费 `@opencode/client`，独立仓库 `Seven_agents_dashboard`）；OpenCodeUI 作行为参照、deck 借机制。详见 `ARCHITECTURE_RESEARCH.md` §九。
+> 文档版本：v1.1 | 编写日期：2026-12-27 | 状态：Phase 0–7 已实现并提交（见 git log；Phase 2/4 并发隔离由 `scripts/probe-sessions.mjs` 实测通过）。基座结论：Fork 官方 OpenCode（MIT，取 Server+Client），前端独立新建（React+Vite 消费 `@opencode/client`，独立仓库 `Seven_agents_dashboard`）；OpenCodeUI 作行为参照、deck 借机制。详见 `ARCHITECTURE_RESEARCH.md` §九。
 > 原则：官方源码尽量零改动；一切改造发生在新前端 + 可选的官方 client 薄封装层。每个 Phase 给出目标 / 修改模块 / 新增组件或接口 / 依赖 / 验收标准 / 主要风险。
 
 ## 模型分流（本项目适用全局调度规则）

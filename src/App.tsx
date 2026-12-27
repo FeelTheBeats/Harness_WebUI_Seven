@@ -1,7 +1,8 @@
-// Composition root only: connection state comes from the hook, panels are
-// presentational. Feature panels mount once a server is connected.
+// Composition root: connection hook + dashboard. Phase 1 diagnostic panels
+// remain available in a collapsed section for regression checks.
 
 import { ConnectionPanel } from './components/ConnectionPanel';
+import { Dashboard } from './components/Dashboard';
 import { DirectoryProbe } from './components/DirectoryProbe';
 import { ProjectsPanel } from './components/ProjectsPanel';
 import { useServerConnection } from './hooks/useServerConnection';
@@ -12,13 +13,13 @@ function App() {
   const connected = status === 'connected' && activeConfig !== null;
 
   return (
-    <main className="min-h-screen bg-neutral-950 text-neutral-100">
-      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6">
+    <main className="flex min-h-screen flex-col bg-neutral-950 text-neutral-100">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 px-4 py-5">
         <header>
           <h1 className="text-xl font-semibold">Seven Agents Dashboard</h1>
           <p className="mt-1 text-sm text-neutral-500">
-            Phase 1 — connect to one OpenCode server; multi-Pane panes land in
-            Phases 2–7 (see IMPLEMENTATION_PLAN.md).
+            Multiple independent OpenCode sessions, side by side — each pane
+            owns its directory, model, agent, and approvals.
           </p>
         </header>
 
@@ -32,21 +33,29 @@ function App() {
           error={connection.error}
         />
 
-        {connected && activeConfig && (
-          <>
-            <ProjectsPanel config={activeConfig} />
-            <DirectoryProbe config={activeConfig} />
-          </>
+        {connected && activeConfig ? (
+          <Dashboard cfg={activeConfig} />
+        ) : (
+          <p className="text-sm text-neutral-500">
+            Connect a server above — then panes appear here, one independent
+            session each.
+          </p>
         )}
 
-        {!connected && status !== 'connecting' && (
-          <p className="text-sm text-neutral-500">
-            Connect a server above to list projects and probe directories.
-          </p>
+        {connected && activeConfig && (
+          <details className="rounded-lg border border-neutral-900 bg-neutral-950 p-4">
+            <summary className="cursor-pointer text-xs text-neutral-500">
+              Phase 1 diagnostics (projects + directory catalog probe)
+            </summary>
+            <div className="mt-3 space-y-4">
+              <ProjectsPanel config={activeConfig} />
+              <DirectoryProbe config={activeConfig} />
+            </div>
+          </details>
         )}
       </div>
     </main>
   );
 }
 
-export default App
+export default App;

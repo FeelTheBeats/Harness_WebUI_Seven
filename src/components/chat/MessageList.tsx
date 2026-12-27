@@ -1,0 +1,244 @@
+// Pure rendering of SessionMessageInfo[] (discriminator: `type`).
+// User text is flat `text`; assistant bodies are content[] items
+// (text | reasoning | tool, tool state discriminated by `status`).
+
+import { useEffect, useRef } from 'react';
+import type {
+  SessionMessageInfo,
+  SessionMessageAssistant,
+} from '@opencode/client/promise';
+
+interface MessageListProps {
+  messages: SessionMessageInfo[];
+  liveText?: string;
+  liveReasoning?: string;
+  hasSession: boolean;
+}
+
+function formatTime(ms: number): string {
+  try {
+    return new Date(ms).toLocaleTimeString();
+  } catch {
+    return '';
+  }
+}
+
+function truncate(text: string, max = 4000): string {
+  return text.length > max ? `${text.slice(0, max)}\n… (truncated, ${text.length} chars)` : text;
+}
+
+function ToolCard({ item }: { item: Extract<SessionMessageAssistant['content'][number], { type: 'tool' }> }) {
+  const state = item.state;
+  const statusColor =
+    state.status === 'completed'
+      ? 'text-emerald-400'
+      : state.status === 'error'
+        ? 'text-red-400'
+        : 'text-amber-400';
+  const inputText =
+    state.status === 'streaming'
+      ? state.input
+      : JSON.stringify(state.input, null, 2);
+
+  return (
+    <div className="rounded border border-neutral-800 bg-neutral-900/60 px-3 py-2">
+      <p className="flex items-baseline gap-2 text-xs">
+        <span className="font-mono font-medium text-neutral-200">{item.name}</span>
+        <span className={statusColor}>{item.state.status}</span>
+        {item.time.completed && item.time.ran ? (
+          <span className="text-neutral-600">{formatTime(item.time.completed)}</span>
+        ) : null}
+      </p>
+      {inputText && (
+        <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-neutral-500">
+          {truncate(inputText, 1200)}
+        </pre>
+      )}
+      {state.status === 'completed' &&
+        state.content.map((part, i) =>
+          part.type === 'text' ? (
+            <pre
+              key={i}
+              className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-neutral-300"
+            >
+              {truncate(part.text)}
+            </pre>
+          ) : (
+            <p key={i} className="mt-1 font-mono text-[11px] text-neutral-500">
+              {part.name ?? part.uri}
+            </p>
+          ),
+        )}
+      {state.status === 'error' && (
+        <p className="mt-1 text-xs text-red-400">{state.error.message}</p>
+      )}
+    </div>
+  );
+}
+
+function AssistantMessage({ message }: { message: SessionMessageAssistant }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-[11px] text-neutral-600">
+        {message.agent} · {message.model.providerID}/{message.model.id}
+        {message.time.completed ? ` · ${formatTime(message.time.completed)}` : ''}
+        {message.finish ? ` · ${message.finish}` : ''}
+      </p>
+      {message.content.map((item, i) => {
+        if (item.type === 'text') {
+          return (
+            <div
+              key={i}
+              className="whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-100"
+            >
+              {item.text}
+            </div>
+          );
+        }
+        if (item.type === 'reasoning') {
+          return (
+            <details key={i} className="text-xs text-neutral-500">
+              <summary className="cursor-pointer select-none">Reasoning</summary>
+              <div className="mt-1 whitespace-pre-wrap break-words italic">{item.text}</div>
+            </details>
+          );
+        }
+        return <ToolCard key={i} item={item} />;
+      })}
+      {message.error && <p className="text-sm text-red-400">{message.error.message}</p>}
+    </div>
+  );
+}
+
+function MessageRow({ message }: { message: SessionMessageInfo }) {
+  switch (message.type) {
+    case 'user':
+      return (
+        <div className="flex justify-end">
+          <div className="max-w-[85%] rounded-lg bg-neutral-800 px-3 py-2">
+            <div className="whitespace-pre-wrap break-words text-sm text-neutral-100">
+              {message.text}
+            </div>
+            {(message.files?.length ?? 0) > 0 && (
+              <p className="mt-1 text-[11px] text-neutral-500">
+                {message.files?.length} attachment(s)
+              </p>
+            )}
+          </div>
+        </div>
+      );
+    case 'assistant':
+      return <AssistantMessage message={message} />;
+    case 'system':
+    case 'synthetic':
+      return (
+        <p className="text-center text-xs text-neutral-600">
+          {message.description ? `${message.description}: ` : ''}
+          <span className="whitespace-pre-wrap">{message.text}</span>
+        </p>
+      );
+    case 'skill':
+      return (
+        <p className="text-center text-xs text-neutral-500">
+          skill <span className="text-neutral-300">{message.name}</span>
+        </p>
+      );
+    case 'shell': {
+      const output = message.output?.output;
+      return (
+        <div className="rounded border border-neutral-800 bg-neutral-900/60 px-3 py-2">
+          <p className="font-mono text-xs text-neutral-300">$ {message.command}</p>
+          <p className="mt-1 text-[11px] text-neutral-600">
+            {message.status}
+            {message.exit !== undefined ? ` · exit ${message.exit}` : ''}
+          </p>
+          {output && (
+            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-neutral-400">
+              {truncate(output)}
+            </pre>
+          )}
+        </div>
+      );
+    }
+    case 'agent-switched':
+      return <p className="text-center text-[11px] text-neutral-600">agent → {message.agent}</p>;
+    case 'model-switched':
+      return (
+        <p className="text-center text-[11px] text-neutral-600">
+          model → {message.model.providerID}/{message.model.id}
+        </p>
+      );
+    case 'location-switched':
+      return (
+        <p className="truncate text-center text-[11px] text-neutral-600" title={message.location.directory}>
+          directory → {message.location.directory}
+        </p>
+      );
+    case 'compaction':
+      if (message.status === 'failed') {
+        return <p className="text-center text-xs text-red-400">Compaction failed: {message.error.message}</p>;
+      }
+      return (
+        <div className="rounded border border-neutral-800 bg-neutral-900/40 px-3 py-2">
+          <p className="text-[11px] text-neutral-600">
+            Compaction ({message.reason}
+            {message.status === 'completed' ? ', done' : ', running'})
+          </p>
+          <div className="mt-1 whitespace-pre-wrap break-words text-xs text-neutral-400">
+            {truncate(message.summary, 2000)}
+          </div>
+        </div>
+      );
+    case 'idle':
+      if (message.outcome === 'succeeded') return null;
+      return (
+        <p className="text-center text-xs text-red-400">
+          {message.outcome}
+          {message.error ? `: ${message.error.message}` : ''}
+        </p>
+      );
+    default:
+      return null;
+  }
+}
+
+export function MessageList({ messages, liveText, liveReasoning, hasSession }: MessageListProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, liveText?.length, liveReasoning?.length]);
+
+  if (!hasSession) {
+    return (
+      <div className="flex h-full items-center justify-center px-6">
+        <p className="max-w-sm text-center text-sm text-neutral-500">
+          No session in this pane yet. Pick a recent session below, or type a
+          message to start a new one in this directory.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div ref={scrollRef} className="h-full space-y-4 overflow-y-auto px-4 py-4">
+      {messages.map((message) => (
+        <MessageRow key={message.id} message={message} />
+      ))}
+      {liveReasoning && (
+        <div className="whitespace-pre-wrap break-words text-xs italic text-neutral-500">
+          {liveReasoning}
+        </div>
+      )}
+      {liveText && (
+        <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-100">
+          {liveText}
+        </div>
+      )}
+      {messages.length === 0 && !liveText && (
+        <p className="pt-8 text-center text-sm text-neutral-600">No messages yet.</p>
+      )}
+    </div>
+  );
+}
