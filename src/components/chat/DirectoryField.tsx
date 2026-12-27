@@ -162,12 +162,18 @@ export function DirectoryField({
         acceptCompletion(pick);
       } else if (sessionNavRef.current && onOpenHighlightedSession?.()) {
         sessionNavRef.current = false;
+        setText('');
       } else if (openMatch && onOpenSessionByIndex?.(Number(openMatch[1]))) {
         sessionNavRef.current = false;
+        setText('');
       } else if (trimmed === 'new' && onNewSessionCommand?.()) {
         sessionNavRef.current = false;
+        setText('');
       } else if (onCommand?.(trimmed)) {
+        // Executed terminal commands (ls/pwd/help/clear...) clear the line,
+        // like a real shell prompt returning empty for the next command.
         sessionNavRef.current = false;
+        setText('');
       } else {
         commit(text, true);
       }
