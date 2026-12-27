@@ -12,7 +12,8 @@
     "typecheck": "tsc -b",
     "lint": "oxlint",
     "preview": "vite preview",
-    "contract": "node scripts/check-contract.mjs"
+    "contract": "node scripts/check-contract.mjs",
+    "probe": "node scripts/probe-server.mjs"
   },
   "dependencies": {
     "@opencode/client": "2.6.7",
