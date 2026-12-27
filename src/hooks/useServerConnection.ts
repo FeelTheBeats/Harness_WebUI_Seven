@@ -17,6 +17,21 @@ import {
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
+// Module-level dedupe: StrictMode double-mount must share one request.
+let devAuthPromise: Promise<Partial<ServerConfig> | null> | null = null;
+function fetchDevServiceAuth(): Promise<Partial<ServerConfig> | null> {
+  devAuthPromise ??= (async () => {
+    try {
+      const response = await fetch('/__seven__/service-auth');
+      if (!response.ok) return null;
+      return (await response.json()) as Partial<ServerConfig>;
+    } catch {
+      return null; // Dev endpoint unavailable (e.g. preview) — manual entry remains.
+    }
+  })();
+  return devAuthPromise;
+}
+
 export interface ServerConnection {
   /** Editable form values. */
   draft: ServerConfig;
@@ -58,6 +73,11 @@ export function useServerConnection(): ServerConnection {
   }, [draft]);
 
   const disconnect = useCallback(() => {
+    try {
+      sessionStorage.setItem('seven.autofill.dismissed', '1');
+    } catch {
+      // ignore unavailable storage
+    }
     clearServerConfig();
     invalidateClient();
     setActiveConfig(null);
@@ -72,6 +92,9 @@ export function useServerConnection(): ServerConnection {
 
   // Auto-connect once on mount: persisted password wins; in dev mode the
   // Vite plugin can supply the local service credentials (autofill).
+  // NOTE: no cancellation flag here — React StrictMode (dev) mounts, unmounts,
+  // and remounts effects; cancelling the async autofill on the simulated
+  // unmount would lose it forever (the once-guard blocks the remount retry).
   useEffect(() => {
     if (autoTriedRef.current) return;
     autoTriedRef.current = true;
@@ -81,30 +104,22 @@ export function useServerConnection(): ServerConnection {
       return;
     }
     if (!import.meta.env.DEV) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const response = await fetch('/__seven__/service-auth');
-        if (!response.ok || cancelled) return;
-        const discovered = (await response.json()) as Partial<ServerConfig>;
-        if (discovered.password && discovered.baseUrl) {
-          const cfg: ServerConfig = {
-            baseUrl: discovered.baseUrl,
-            username: discovered.username || 'opencode',
-            password: discovered.password,
-          };
-          if (!cancelled) {
-            setDraft(cfg);
-            void connect(cfg);
-          }
-        }
-      } catch {
-        // Dev endpoint unavailable (e.g. preview) — manual entry remains.
+    try {
+      if (sessionStorage.getItem('seven.autofill.dismissed') === '1') return;
+    } catch {
+      // sessionStorage unavailable — autofill proceeds.
+    }
+    void fetchDevServiceAuth().then((discovered) => {
+      if (discovered?.password && discovered.baseUrl) {
+        const cfg: ServerConfig = {
+          baseUrl: discovered.baseUrl,
+          username: discovered.username || 'opencode',
+          password: discovered.password,
+        };
+        setDraft(cfg);
+        void connect(cfg);
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    });
   }, [connect]);
 
   return {
