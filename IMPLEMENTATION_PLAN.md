@@ -3,6 +3,18 @@
 > 文档版本：v1.0 | 编写日期：2026-12-27 | 基座结论：Fork 官方 OpenCode（MIT，取 Server+Client），前端独立新建（React+Vite 消费 `@opencode/client`，独立仓库 `Seven_agents_dashboard`）；OpenCodeUI 作行为参照、deck 借机制。详见 `ARCHITECTURE_RESEARCH.md` §九。
 > 原则：官方源码尽量零改动；一切改造发生在新前端 + 可选的官方 client 薄封装层。每个 Phase 给出目标 / 修改模块 / 新增组件或接口 / 依赖 / 验收标准 / 主要风险。
 
+## 模型分流（本项目适用全局调度规则）
+
+全局默认 Muse Ember 1.1（主力）/ DeepSeek V4.1 Flash（复杂推理）。本项目第一阶段是常规 Web 工程、无编译器核心算法，两模型初始份额不按全局 70/30 切分——**第一阶段 100% Muse，DeepSeek 只在升级触发时介入**，不为多模型协作人为拆分workflow。
+
+| 任务 | 模型 | 说明 |
+|---|---|---|
+| React/Solid 组件、CSS/布局/拖拽分屏、Session 列表与管理 UI、OpenCode API 接入、SSE 展示、权限审批 UI | Muse | Level 1–2：目标明确、有参照实现、可本地验证 |
+| 多 Pane 状态隔离（Phase 4 分片 store、草稿/模型按 paneId 键） | Muse 优先 | 有官方键控数据层与 OpenCodeUI 键控清单为参照 |
+| 跨 Session 事件串流、SSE 事件丢失/竞态、状态污染、并发控制（同项目多 Agent 改文件冲突） | Muse 先做，触发升级后 DeepSeek | 本仓最难三点：会话隔离、SSE 路由、并发；先实现+本地并发测试，未果再升级 |
+
+升级触发（任一）：连续两轮未找到合理根因；测试持续失败且无法解释；涉及多个相互依赖模块；需重设计架构/路由算法；发现并发/布局约束问题；关键结论缺源码证据。升级时必须携带：原始任务、已查源码路径、当前根因假设、已尝试修改、编译/测试结果、未解决问题，禁止让升级模型从头重复劳动。派发 subagent 时不猜测 DeepSeek 的 provider/model 精确 ID，须先查 models 列表确认；查不到则向用户说明并请其指定，不得默认用 Muse 冒充 DeepSeek。任何模型产出以本地 build/test/SSE 并发验证为准。
+
 ## 总览与依赖关系
 
 ```
@@ -23,7 +35,7 @@ Phase 0 环境与基线锁定
 ## Phase 0：开发环境和基础设施
 
 - **目标**：可复现的本地开发基线——锁定官方版本、前端脚手架、契约快照。
-- **修改模块**：新建独立前端仓（`Seven_agents_dashboard` 为空仓，正好从零）；官方仓 `research/opencode/` 只读参照，不改。
+- **修改模块**：本仓 `Seven_agents_dashboard/`（工作目录，含三份设计文档）从零搭建前端；官方仓 `~/Lab/opencode-dashboard/research/opencode/` 只读参照，不改。
 - **新增组件或接口**：
   - Vite + React 19 + TS 脚手架（与 OpenCodeUI/deck 同栈，降低参照迁移成本）；Tailwind v4。
   - 依赖锁定 `@opencode/client`（与服务端 2.6.7 对齐版本）；`.nvmrc`/bun 版本固定。
