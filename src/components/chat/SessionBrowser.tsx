@@ -36,6 +36,8 @@ interface SubdirRow {
   count: number;
 }
 
+const PAGE_SIZE = 10;
+
 /** Join a child name onto a directory, safe for the root '/' directory. */
 function joinDirectory(directory: string, name: string): string {
   const base = directory === '/' ? '' : directory.replace(/\/+$/, '');
@@ -71,38 +73,83 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
 
+  // Pagination: stack of server cursors (stack[i] fetches page i+2). Reset
+  // whenever the directory changes (render-phase adjustment).
+  const [cursorState, setCursorState] = useState<{
+    directory: string;
+    stack: Array<string | undefined>;
+  }>({ directory, stack: [] });
+  if (cursorState.directory !== directory) {
+    setCursorState({ directory, stack: [] });
+  }
+  const cursorStack = cursorState.directory === directory ? cursorState.stack : [];
+  const currentCursor = cursorStack[cursorStack.length - 1];
+  const pageIndex = cursorStack.length;
+
+  const goNextPage = () => {
+    if (!nextCursor || loading) return;
+    navActiveRef.current = false;
+    setCursorState((prev) =>
+      prev.directory === directory
+        ? { directory, stack: [...prev.stack, nextCursor] }
+        : { directory, stack: [nextCursor] },
+    );
+  };
+  const goPrevPage = () => {
+    if (pageIndex === 0 || loading) return;
+    navActiveRef.current = false;
+    setCursorState((prev) =>
+      prev.directory === directory
+        ? { directory, stack: prev.stack.slice(0, -1) }
+        : { directory, stack: [] },
+    );
+  };
+
+  // Sessions page fetch (cursor-driven).
   useEffect(() => {
     let cancelled = false;
-
     setLoading(true);
     setError(null);
-    setSessions([]);
-    setSubdirs([]);
-    setHighlight(0);
     navActiveRef.current = false;
-
     (async () => {
       try {
         const output = await listSessions(cfg, {
           directory,
-          limit: 30,
+          limit: PAGE_SIZE,
+          order: 'desc',
           archived: false,
+          cursor: currentCursor,
         });
         if (cancelled) return;
         const sorted = [...output.data].sort(
           (a, b) => sessionTimestamp(b) - sessionTimestamp(a),
         );
         setSessions(sorted);
+        setNextCursor(output.cursor.next ?? null);
         setHighlight(0);
       } catch (err) {
         if (!cancelled) {
           setSessions([]);
+          setNextCursor(null);
           setError(describeError(err).title);
         }
       } finally {
         if (!cancelled) setLoading(false);
       }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [cfg, directory, currentCursor]);
+
+  // Subdirectory session counts (independent of pagination).
+  useEffect(() => {
+    let cancelled = false;
+    setSubdirs([]);
+
+    (async () => {
 
       // Best-effort: subdirectories of this directory that contain sessions.
       try {
@@ -133,6 +180,16 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
   }, [cfg, directory]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'PageDown' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      goNextPage();
+      return;
+    }
+    if (event.key === 'PageUp' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      goPrevPage();
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       onFocusDirectory?.();
@@ -272,6 +329,35 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
           );
         })}
       </div>
+
+      {!loading && !error && sessions.length > 0 && (
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            data-testid="session-browser-prev"
+            aria-label="Previous page"
+            disabled={pageIndex === 0}
+            onClick={goPrevPage}
+            className="rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
+          >
+            ‹ Prev
+          </button>
+          <span data-testid="session-browser-page" className="text-[11px] text-neutral-500">
+            Page {pageIndex + 1}
+          </span>
+          <span className="flex-1" />
+          <button
+            type="button"
+            data-testid="session-browser-next"
+            aria-label="Next page"
+            disabled={!nextCursor || sessions.length < PAGE_SIZE}
+            onClick={goNextPage}
+            className="rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
+          >
+            Next ›
+          </button>
+        </div>
+      )}
 
       {subdirs.length > 0 && (
         <div className="space-y-0.5 border-t border-neutral-900 pt-1">
