@@ -10,6 +10,11 @@ import { listSubdirectoryNames } from '../../api/fs';
 import { listSessions } from '../../api/sessions';
 import { directoryBaseName, normalizeAbsolutePath } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
+import {
+  sessionBookmarks,
+  useFavoriteSessionIds,
+  useSessionBookmark,
+} from '../../store/sessionBookmarks';
 
 export interface SessionBrowserProps {
   cfg: ServerConfig;
@@ -28,6 +33,10 @@ export interface SessionBrowserHandle {
   openHighlighted: () => boolean;
   /** Open the n-th session (1-based, terminal `open <n>` command). */
   openByIndex: (index1Based: number) => boolean;
+  /** Toggle favorite on the n-th visible session; returns a log message or null. */
+  toggleFavoriteByIndex: (index1Based: number) => string | null;
+  /** Set/clear the note on the n-th visible session; returns a log message or null. */
+  setNoteByIndex: (index1Based: number, note: string) => string | null;
   focus: () => void;
 }
 
@@ -64,6 +73,132 @@ function sessionTimestamp(session: SessionInfo): number {
   return session.time?.updated ?? session.time?.created ?? 0;
 }
 
+function sessionTitle(session: SessionInfo): string {
+  return session.title?.trim() ? session.title : session.id.slice(0, 18);
+}
+
+function SessionRow({
+  session,
+  index,
+  highlighted,
+  onOpen,
+  onHighlight,
+}: {
+  session: SessionInfo;
+  index: number;
+  highlighted: boolean;
+  onOpen: (sessionId: string) => void;
+  onHighlight: (index: number) => void;
+}) {
+  const bookmark = useSessionBookmark(session.id);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const title = sessionTitle(session);
+  const updated = sessionTimestamp(session) || undefined;
+  const meta = [session.agent, session.model?.id].filter(Boolean).join(' · ');
+
+  function saveNote() {
+    sessionBookmarks.setNote(session.id, draft);
+    setEditing(false);
+  }
+
+  return (
+    <div className={`rounded ${highlighted ? 'bg-neutral-800' : 'hover:bg-neutral-900'}`}>
+      <div className="flex w-full items-center gap-1">
+        <button
+          type="button"
+          data-testid="session-browser-row"
+          aria-label={`Open session ${title}`}
+          onClick={() => onOpen(session.id)}
+          onMouseEnter={() => onHighlight(index)}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-xs"
+        >
+          <span className="shrink-0 font-mono text-[10px] text-neutral-600">{index + 1}.</span>
+          <span className="min-w-0 flex-1 truncate text-neutral-200" title={title}>
+            {title}
+          </span>
+          {session.parentID && (
+            <span className="shrink-0 rounded border border-neutral-700 px-1 text-[10px] leading-tight text-neutral-400">
+              child
+            </span>
+          )}
+          {bookmark.note && (
+            <span
+              className="max-w-40 shrink-0 truncate italic text-amber-300/80"
+              title={bookmark.note}
+            >
+              {bookmark.note}
+            </span>
+          )}
+          {meta && (
+            <span className="max-w-40 shrink-0 truncate text-[11px] text-neutral-500" title={meta}>
+              {meta}
+            </span>
+          )}
+          {updated && (
+            <span
+              className="shrink-0 text-[11px] text-neutral-500"
+              title={new Date(updated).toLocaleString()}
+            >
+              {formatRelativeTime(updated)}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          data-testid="session-browser-fav"
+          aria-label={bookmark.favorite ? '取消收藏' : '收藏'}
+          title={bookmark.favorite ? '取消收藏' : '收藏'}
+          onClick={() => sessionBookmarks.toggleFavorite(session.id)}
+          className={`shrink-0 rounded px-1.5 text-sm leading-none ${
+            bookmark.favorite ? 'text-amber-400' : 'text-neutral-600 hover:text-amber-300'
+          }`}
+        >
+          {bookmark.favorite ? '★' : '☆'}
+        </button>
+        <button
+          type="button"
+          data-testid="session-browser-note-btn"
+          aria-label="编辑备注"
+          title="编辑备注"
+          onClick={() => {
+            setDraft(bookmark.note ?? '');
+            setEditing(true);
+          }}
+          className="shrink-0 rounded px-1.5 text-xs leading-none text-neutral-500 hover:text-neutral-200"
+        >
+          ✎
+        </button>
+      </div>
+      {editing && (
+        <div className="flex items-center gap-1.5 px-2 pb-2">
+          <input
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') saveNote();
+              else if (e.key === 'Escape') setEditing(false);
+            }}
+            placeholder="备注（回车保存，Esc 取消）…"
+            aria-label="Session note"
+            data-testid="session-browser-note-input"
+            className="min-w-0 flex-1 truncate rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-100 focus:border-amber-600 focus:outline-none"
+          />
+          <button
+            type="button"
+            data-testid="session-browser-note-save"
+            onClick={saveNote}
+            className="shrink-0 rounded bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-900 hover:bg-white"
+          >
+            保存
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserProps>(
   function SessionBrowser({ cfg, directory, onOpen, onCd, onStartNew, onFocusDirectory }, ref) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -73,6 +208,11 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(0);
+  const [favOnly, setFavOnly] = useState(false);
+  const favoriteIds = useFavoriteSessionIds();
+  const visibleSessions = favOnly
+    ? sessions.filter((s) => favoriteIds.includes(s.id))
+    : sessions;
   const [nextCursor, setNextCursor] = useState<string | null>(null);
 
   // Pagination: stack of server cursors (stack[i] fetches page i+2). Reset
@@ -195,47 +335,59 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
       onFocusDirectory?.();
       return;
     }
-    if (sessions.length === 0) return;
+    if (visibleSessions.length === 0) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       navActiveRef.current = true;
-      setHighlight((prev) => (prev + 1) % sessions.length);
+      setHighlight((prev) => (prev + 1) % visibleSessions.length);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       navActiveRef.current = true;
-      setHighlight((prev) => (prev - 1 + sessions.length) % sessions.length);
+      setHighlight((prev) => (prev - 1 + visibleSessions.length) % visibleSessions.length);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      const session = sessions[highlight];
+      const session = visibleSessions[highlight];
       if (session) onOpen(session.id);
     }
   }
 
   useImperativeHandle(ref, () => ({
     move: (delta) => {
-      if (sessions.length === 0) return false;
+      if (visibleSessions.length === 0) return false;
       navActiveRef.current = true;
       setHighlight((prev) =>
         delta === 1
-          ? (prev + 1) % sessions.length
-          : (prev - 1 + sessions.length) % sessions.length,
+          ? (prev + 1) % visibleSessions.length
+          : (prev - 1 + visibleSessions.length) % visibleSessions.length,
       );
       return true;
     },
     openHighlighted: () => {
       if (!navActiveRef.current) return false;
-      const session = sessions[highlight];
+      const session = visibleSessions[highlight];
       if (!session) return false;
       navActiveRef.current = false;
       onOpen(session.id);
       return true;
     },
     openByIndex: (index1Based) => {
-      const session = sessions[index1Based - 1];
+      const session = visibleSessions[index1Based - 1];
       if (!session) return false;
       navActiveRef.current = false;
       onOpen(session.id);
       return true;
+    },
+    toggleFavoriteByIndex: (index1Based) => {
+      const session = visibleSessions[index1Based - 1];
+      if (!session) return null;
+      const nowFav = sessionBookmarks.toggleFavorite(session.id);
+      return `${nowFav ? '★' : '☆'} ${nowFav ? '已收藏' : '已取消收藏'} #${index1Based} ${sessionTitle(session)}`;
+    },
+    setNoteByIndex: (index1Based, note) => {
+      const session = visibleSessions[index1Based - 1];
+      if (!session) return null;
+      sessionBookmarks.setNote(session.id, note);
+      return note.trim() ? `备注 #${index1Based}: ${note.trim()}` : `备注 #${index1Based} 已清除`;
     },
     focus: () => containerRef.current?.focus(),
   }));
@@ -257,6 +409,24 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
           Sessions in {basename}
         </span>
         {!loading && <span className="shrink-0 text-[11px] text-neutral-500">({sessions.length})</span>}
+        <button
+          type="button"
+          data-testid="session-browser-favfilter"
+          aria-pressed={favOnly}
+          title="只看本页收藏的会话"
+          onClick={() => {
+            setFavOnly((v) => !v);
+            setHighlight(0);
+            navActiveRef.current = false;
+          }}
+          className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] leading-tight ${
+            favOnly
+              ? 'border-amber-600 text-amber-300'
+              : 'border-neutral-700 text-neutral-400 hover:text-neutral-200'
+          }`}
+        >
+          {favOnly ? '★' : '☆'} 收藏
+        </button>
       </div>
 
       <button
@@ -283,51 +453,26 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
           <p className="px-1 py-1 text-xs text-neutral-500">No sessions in this directory yet.</p>
         )}
 
+      {!loading && !error && favOnly && sessions.length > 0 && visibleSessions.length === 0 && (
+        <p className="px-1 py-1 text-xs text-neutral-500">
+          本页没有收藏的会话 — 在其他页按 ☆ 收藏，或切到看板模式看全部收藏
+        </p>
+      )}
+
       <div className="space-y-0.5">
-        {sessions.map((session, index) => {
-          const title = session.title?.trim() ? session.title : session.id.slice(0, 18);
-          const updated = sessionTimestamp(session) || undefined;
-          const meta = [session.agent, session.model?.id].filter(Boolean).join(' · ');
-          return (
-            <button
-              key={session.id}
-              type="button"
-              data-testid="session-browser-row"
-              aria-label={`Open session ${title}`}
-              onClick={() => onOpen(session.id)}
-              onMouseEnter={() => {
-                navActiveRef.current = true;
-                setHighlight(index);
-              }}
-              className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs ${
-                index === highlight ? 'bg-neutral-800' : 'hover:bg-neutral-900'
-              }`}
-            >
-              <span className="shrink-0 font-mono text-[10px] text-neutral-600">{index + 1}.</span>
-              <span className="min-w-0 flex-1 truncate text-neutral-200" title={title}>
-                {title}
-              </span>
-              {session.parentID && (
-                <span className="shrink-0 rounded border border-neutral-700 px-1 text-[10px] leading-tight text-neutral-400">
-                  child
-                </span>
-              )}
-              {meta && (
-                <span className="max-w-40 shrink-0 truncate text-[11px] text-neutral-500" title={meta}>
-                  {meta}
-                </span>
-              )}
-              {updated && (
-                <span
-                  className="shrink-0 text-[11px] text-neutral-500"
-                  title={new Date(updated).toLocaleString()}
-                >
-                  {formatRelativeTime(updated)}
-                </span>
-              )}
-            </button>
-          );
-        })}
+        {visibleSessions.map((session, index) => (
+          <SessionRow
+            key={session.id}
+            session={session}
+            index={index}
+            highlighted={index === highlight}
+            onOpen={onOpen}
+            onHighlight={(i) => {
+              navActiveRef.current = true;
+              setHighlight(i);
+            }}
+          />
+        ))}
       </div>
 
       {!loading && !error && sessions.length > 0 && (

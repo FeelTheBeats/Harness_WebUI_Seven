@@ -8,6 +8,7 @@ import { listSessions } from '../api/sessions';
 import { listProjects } from '../api/server';
 import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
+import { sessionBookmarks, useFavoriteSessionIds, useSessionBookmark } from '../store/sessionBookmarks';
 import { useSessionMeta } from '../store/sessionStore';
 
 export interface BoardModeProps {
@@ -60,6 +61,9 @@ function SessionCard({
   onOpenSession: (session: SessionInfo) => void;
 }) {
   const meta = useSessionMeta(session.id);
+  const bookmark = useSessionBookmark(session.id);
+  const [editingNote, setEditingNote] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
   const isBusy = meta?.status.type === 'busy' || meta?.status.type === 'retry';
 
   const title = session.title?.trim() ? session.title : String(session.id).slice(0, 18);
@@ -70,43 +74,118 @@ function SessionCard({
     .filter(Boolean)
     .join(' · ');
 
+  function startEditNote() {
+    setNoteDraft(bookmark.note ?? '');
+    setEditingNote(true);
+  }
+  function saveNote() {
+    sessionBookmarks.setNote(session.id, noteDraft);
+    setEditingNote(false);
+  }
+
   return (
-    <button
-      type="button"
-      data-testid="session-card"
-      onClick={() => onOpenSession(session)}
-      className="w-full rounded border border-neutral-800 bg-neutral-950 p-3 text-left hover:bg-neutral-900"
-    >
-      <span className="flex items-start gap-2">
-        <span className="min-w-0 flex-1 truncate font-medium text-neutral-100" title={title}>
-          {title}
+    <div className="relative rounded border border-neutral-800 bg-neutral-950 hover:bg-neutral-900">
+      <button
+        type="button"
+        data-testid="session-card"
+        onClick={() => onOpenSession(session)}
+        className="block w-full p-3 pr-12 text-left"
+      >
+        <span className="flex items-start gap-2">
+          <span className="min-w-0 flex-1 truncate font-medium text-neutral-100" title={title}>
+            {title}
+          </span>
+          {isBusy && (
+            <span
+              data-testid="session-busy-dot"
+              title={meta?.status.type}
+              aria-label={meta?.status.type}
+              className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-400"
+            />
+          )}
+          {session.parentID && (
+            <span className="shrink-0 rounded border border-neutral-700 px-1 text-[10px] leading-tight text-neutral-400">
+              child
+            </span>
+          )}
         </span>
-        {isBusy && (
-          <span
-            data-testid="session-busy-dot"
-            title={meta?.status.type}
-            aria-label={meta?.status.type}
-            className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-400"
-          />
-        )}
-        {session.parentID && (
-          <span className="shrink-0 rounded border border-neutral-700 px-1 text-[10px] leading-tight text-neutral-400">
-            child
+        <span
+          className="mt-1 block truncate font-mono text-[11px] text-neutral-500"
+          title={sessionDirectory}
+        >
+          {sessionDirectory}
+        </span>
+        {metaRow && (
+          <span className="mt-1 block truncate text-xs text-neutral-500" title={metaRow}>
+            {metaRow}
           </span>
         )}
-      </span>
-      <span
-        className="mt-1 block truncate font-mono text-[11px] text-neutral-500"
-        title={sessionDirectory}
+        {bookmark.note && (
+          <span className="mt-1 block truncate text-xs italic text-amber-300/90" title={bookmark.note}>
+            备注：{bookmark.note}
+          </span>
+        )}
+      </button>
+
+      <button
+        type="button"
+        data-testid="session-fav"
+        aria-label={bookmark.favorite ? '取消收藏' : '收藏'}
+        title={bookmark.favorite ? '取消收藏' : '收藏'}
+        onClick={() => sessionBookmarks.toggleFavorite(session.id)}
+        className={`absolute right-2 top-2 rounded px-1 text-base leading-none ${
+          bookmark.favorite ? 'text-amber-400' : 'text-neutral-500 hover:text-amber-300'
+        }`}
       >
-        {sessionDirectory}
-      </span>
-      {metaRow && (
-        <span className="mt-1 block truncate text-xs text-neutral-500" title={metaRow}>
-          {metaRow}
-        </span>
+        {bookmark.favorite ? '★' : '☆'}
+      </button>
+
+      {!editingNote && (
+        <button
+          type="button"
+          data-testid="session-note-btn"
+          aria-label="编辑备注"
+          title="编辑备注"
+          onClick={startEditNote}
+          className="absolute bottom-2 right-2 rounded px-1 text-xs leading-none text-neutral-500 hover:text-neutral-200"
+        >
+          ✎
+        </button>
       )}
-    </button>
+
+      {editingNote && (
+        <div className="flex items-center gap-1.5 border-t border-neutral-800 p-2">
+          <input
+            autoFocus
+            value={noteDraft}
+            onChange={(e) => setNoteDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') saveNote();
+              else if (e.key === 'Escape') setEditingNote(false);
+            }}
+            placeholder="写个备注，回车保存…"
+            aria-label="Session note"
+            data-testid="session-note-input"
+            className="min-w-0 flex-1 truncate rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-100 focus:border-amber-600 focus:outline-none"
+          />
+          <button
+            type="button"
+            data-testid="session-note-save"
+            onClick={saveNote}
+            className="shrink-0 rounded bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-900 hover:bg-white"
+          >
+            保存
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingNote(false)}
+            className="shrink-0 rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-900"
+          >
+            取消
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -115,7 +194,9 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<DisplayError | null>(null);
   const [search, setSearch] = useState('');
+  const [favOnly, setFavOnly] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
+  const favoriteIds = useFavoriteSessionIds();
 
   const searchRef = useRef<HTMLInputElement>(null);
   const additionalDirectoriesKey = (additionalDirectories ?? []).join('\n');
@@ -176,43 +257,67 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
 
   const filteredGroups = useMemo(() => {
     const query = search.trim().toLowerCase();
+    const favSet = new Set(favoriteIds);
     return groups
-      .map((group) => ({
-        directory: group.directory,
-        sessions: query
-          ? group.sessions.filter((session) => {
-              const haystack = [
-                session.title,
-                session.id,
-                session.location?.directory,
-                group.directory,
-                session.agent,
-                session.model?.id,
-                session.model?.providerID,
-              ]
-                .filter(Boolean)
-                .join(' ')
-                .toLowerCase();
-              return haystack.includes(query);
-            })
-          : group.sessions,
-      }))
+      .map((group) => {
+        let sessions = group.sessions;
+        if (favOnly) sessions = sessions.filter((s) => favSet.has(s.id));
+        if (query) {
+          sessions = sessions.filter((session) => {
+            const haystack = [
+              session.title,
+              session.id,
+              session.location?.directory,
+              group.directory,
+              session.agent,
+              session.model?.id,
+              session.model?.providerID,
+              sessionBookmarks.get(session.id).note,
+            ]
+              .filter(Boolean)
+              .join(' ')
+              .toLowerCase();
+            return haystack.includes(query);
+          });
+        }
+        // Favorites first within each group (stable for equal rank).
+        sessions = [...sessions].sort(
+          (a, b) => Number(favSet.has(b.id)) - Number(favSet.has(a.id)),
+        );
+        return { directory: group.directory, sessions };
+      })
       .filter((group) => group.sessions.length > 0);
-  }, [groups, search]);
+  }, [groups, search, favOnly, favoriteIds]);
 
   const hasVisibleSessions = filteredGroups.length > 0;
 
   return (
     <section data-testid="board-mode" className="space-y-4">
-      <input
-        ref={searchRef}
-        type="text"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="搜索会话（标题/目录/模型）…"
-        aria-label="搜索会话"
-        className="w-full rounded border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
-      />
+      <div className="flex gap-2">
+        <input
+          ref={searchRef}
+          type="text"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="搜索会话（标题/目录/模型/备注）…"
+          aria-label="搜索会话"
+          className="min-w-0 flex-1 rounded border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
+        />
+        <button
+          type="button"
+          data-testid="board-fav-filter"
+          aria-pressed={favOnly}
+          onClick={() => setFavOnly((v) => !v)}
+          title="只看收藏的会话"
+          className={
+            favOnly
+              ? 'shrink-0 rounded border border-amber-600 bg-amber-950/40 px-3 py-2 text-xs font-medium text-amber-300'
+              : 'shrink-0 rounded border border-neutral-700 px-3 py-2 text-xs text-neutral-400 hover:bg-neutral-900'
+          }
+        >
+          ★ 只看收藏
+        </button>
+      </div>
 
       {loading && <p className="text-sm text-neutral-500">Loading sessions…</p>}
 
@@ -235,7 +340,9 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
 
       {!loading && !error && !hasVisibleSessions && (
         <p className="text-sm text-neutral-500">
-          还没有会话 — 切到极客模式用 cd 选目录后输入消息创建
+          {favOnly
+            ? '还没有收藏的会话 — 点卡片右上角 ☆ 收藏后会出现在这里'
+            : '还没有会话 — 切到极客模式用 cd 选目录后输入消息创建'}
         </p>
       )}
 

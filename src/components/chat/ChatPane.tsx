@@ -150,6 +150,36 @@ export function ChatPane({
           .catch((err) => appendTerm('err', describeError(err).title));
         return true;
       }
+      case 'fav': {
+        appendTerm('cmd', trimmed);
+        const n = Number.parseInt(rest[0] ?? '', 10);
+        if (!Number.isInteger(n) || n < 1) {
+          appendTerm('out', 'Usage: fav <n>  (toggle favorite on listed session n)');
+          return true;
+        }
+        if (!sessionBrowserRef.current) {
+          appendTerm('err', 'Session list not open — detach the current session first');
+          return true;
+        }
+        const msg = sessionBrowserRef.current.toggleFavoriteByIndex(n);
+        appendTerm(msg ? 'out' : 'err', msg ?? `No session #${n} on this page`);
+        return true;
+      }
+      case 'note': {
+        appendTerm('cmd', trimmed);
+        const n = Number.parseInt(rest[0] ?? '', 10);
+        if (!Number.isInteger(n) || n < 1) {
+          appendTerm('out', 'Usage: note <n> [text]  (no text clears the note)');
+          return true;
+        }
+        if (!sessionBrowserRef.current) {
+          appendTerm('err', 'Session list not open — detach the current session first');
+          return true;
+        }
+        const msg = sessionBrowserRef.current.setNoteByIndex(n, rest.slice(1).join(' '));
+        appendTerm(msg ? 'out' : 'err', msg ?? `No session #${n} on this page`);
+        return true;
+      }
       case 'clear':
         setTermLines([]);
         return true;
@@ -161,6 +191,8 @@ export function ChatPane({
           '  ls [path]   list files in current or given directory',
           '  pwd         print working directory (new sessions open here)',
           '  open <n>    open session n from the list (or ↑↓ + Enter)',
+          '  fav <n>     toggle favorite on session n (★)',
+          '  note <n> t  set/clear note on session n',
           '  new         new session here (focus message box)',
           '  clear       clear this output',
           'Shortcuts: Alt+T (or Ctrl+`) focus terminal · Alt+N / Ctrl+Enter in prompt: create session here',
