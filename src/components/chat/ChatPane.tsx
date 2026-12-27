@@ -2,7 +2,7 @@
 // useChatSession. All cross-pane state lives in the stores, so panes never
 // share composer/permission/model state.
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { describeError } from '../../api/errors';
 import { listDirectoryEntries } from '../../api/fs';
@@ -30,6 +30,13 @@ interface ChatPaneProps {
   onSplit: (paneId: string, direction: 'horizontal' | 'vertical') => void;
   onClosePane: (paneId: string) => void;
   onToggleFullscreen: (paneId: string | null) => void;
+  registerActions?: (paneId: string, actions: PaneActions | null) => void;
+}
+
+/** Keyboard actions the Dashboard's global shortcuts dispatch to a pane. */
+export interface PaneActions {
+  focusTerminal: () => void;
+  createSessionHere: () => void;
 }
 
 const headerButtonClass =
@@ -47,6 +54,7 @@ export function ChatPane({
   onSplit,
   onClosePane,
   onToggleFullscreen,
+  registerActions,
 }: ChatPaneProps) {
   const chat = useChatSession({
     cfg,
@@ -131,6 +139,7 @@ export function ChatPane({
           '  open <n>    open session n from the list (or ↑↓ + Enter)',
           '  new         new session here (focus message box)',
           '  clear       clear this output',
+          'Shortcuts: Alt+T (or Ctrl+`) focus terminal · Alt+N / Ctrl+Enter in prompt: create session here',
         ]) appendTerm('out', line);
         return true;
       default:
@@ -154,6 +163,22 @@ export function ChatPane({
     dirInputRef.current?.focus();
     dirInputRef.current?.select();
   }
+
+  const { createSessionHere: createSessionInHook } = chat;
+  const createSessionHere = useCallback(async () => {
+    await createSessionInHook();
+    textareaRef.current?.focus();
+  }, [createSessionInHook]);
+
+  // Register keyboard actions with the Dashboard (Alt+T / Alt+N shortcuts).
+  useEffect(() => {
+    if (!registerActions) return;
+    registerActions(pane.id, {
+      focusTerminal: focusDirectory,
+      createSessionHere: () => void createSessionHere(),
+    });
+    return () => registerActions(pane.id, null);
+  }, [registerActions, pane.id, createSessionHere]);
 
   const title = chat.meta?.title || (pane.sessionId ? pane.sessionId.slice(0, 18) : 'New session');
   const statusDot = chat.isDeleted
@@ -227,6 +252,7 @@ export function ChatPane({
                 sessionBrowserRef.current?.focus();
               }}
               onCommand={executeTerminalCommand}
+              onCreateSessionHere={() => void createSessionHere()}
             />
           </div>
           <span className="shrink-0 pt-1 text-[11px] text-neutral-600">

@@ -36,6 +36,8 @@ interface DirectoryFieldProps {
   onOpenSessionByIndex?: (index1Based: number) => boolean;
   /** Terminal command: bare `new` focuses the composer for a new session. */
   onNewSessionCommand?: () => boolean;
+  /** Ctrl+Enter in the prompt: create a session in the current directory now. */
+  onCreateSessionHere?: () => void;
 }
 
 export function DirectoryField({
@@ -50,6 +52,7 @@ export function DirectoryField({
   onCommitted,
   onOpenSessionByIndex,
   onNewSessionCommand,
+  onCreateSessionHere,
   onCommand,
 }: DirectoryFieldProps) {
   const [text, setText] = useState(directory);
@@ -147,6 +150,9 @@ export function DirectoryField({
       e.preventDefault();
       const pick = highlight >= 0 ? completions[highlight] : completions[0];
       if (pick) acceptCompletion(pick);
+    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      onCreateSessionHere?.();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const pick = completionsActive() && highlight >= 0 ? completions[highlight] : undefined;

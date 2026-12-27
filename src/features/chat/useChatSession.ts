@@ -335,6 +335,25 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     onSessionChange(paneId, null);
   }, [onSessionChange, paneId]);
 
+  /** Create a fresh session in this pane's current directory and bind the pane to it. */
+  const createSessionHere = useCallback(async () => {
+    setBusyAction(true);
+    setActionError(null);
+    try {
+      const modelRef = selectedModelKey ? modelRefFromKey(selectedModelKey) : null;
+      const created = await createSession(cfg, directory, {
+        agent: selectedAgent || undefined,
+        model: modelRef ?? undefined,
+      });
+      sessionStore.setInfo(created);
+      onSessionChange(paneId, created.id);
+    } catch (err) {
+      setActionError(describeError(err));
+    } finally {
+      setBusyAction(false);
+    }
+  }, [cfg, directory, onSessionChange, paneId, selectedAgent, selectedModelKey]);
+
   const busy = meta?.status.type === 'busy' || meta?.status.type === 'retry' || view.liveText.length > 0;
 
   return {
@@ -355,6 +374,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     send,
     interrupt,
     detachSession,
+    createSessionHere,
     pendingPermissions,
     replyPermission,
     actionError,

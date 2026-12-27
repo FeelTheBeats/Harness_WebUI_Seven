@@ -1,7 +1,7 @@
 // Dashboard composition: owns the single SSE subscription, the pane tree,
 // focus + fullscreen state, and wires ChatPane callbacks to the layout store.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { subscribeServerEvents } from '../api/events';
 import { listProjects } from '../api/server';
@@ -13,7 +13,7 @@ import {
 } from '../store/paneLayoutStore';
 import { applyServerEvent } from '../store/eventRouter';
 import { messageStore } from '../store/messageStore';
-import { ChatPane } from './chat/ChatPane';
+import { ChatPane, type PaneActions } from './chat/ChatPane';
 import { GlobalPermissionInbox } from './GlobalPermissionInbox';
 import { SplitContainer } from './chat/SplitContainer';
 
@@ -27,6 +27,37 @@ export function Dashboard({ cfg }: DashboardProps) {
   const [focusedPaneId, setFocusedPaneId] = useState<string | null>(null);
   const [fullscreenPaneId, setFullscreenPaneId] = useState<string | null>(null);
   const [autoFocusPaneId, setAutoFocusPaneId] = useState<string | null>(null);
+  const paneActionsRef = useRef(new Map<string, PaneActions>());
+
+  const registerActions = useCallback((paneId: string, actions: PaneActions | null) => {
+    if (actions) paneActionsRef.current.set(paneId, actions);
+    else paneActionsRef.current.delete(paneId);
+  }, []);
+
+  // Global keyboard shortcuts (work from any focus target inside the panes):
+  //   Alt+T / Ctrl+`  focus the focused pane's terminal prompt
+  //   Alt+N           create a new session in the focused pane's directory
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.repeat) return;
+      const isTerminalFocus =
+        (event.ctrlKey && event.key === '`') || (event.altKey && event.code === 'KeyT');
+      const isNewSession = event.altKey && event.code === 'KeyN';
+      if (!isTerminalFocus && !isNewSession) return;
+      const targetId =
+        focusedPaneId && leaves.some((leaf) => leaf.id === focusedPaneId)
+          ? focusedPaneId
+          : leaves[0]?.id;
+      if (!targetId) return;
+      const actions = paneActionsRef.current.get(targetId);
+      if (!actions) return;
+      event.preventDefault();
+      if (isTerminalFocus) actions.focusTerminal();
+      else actions.createSessionHere();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusedPaneId, leaves]);
 
   // Terminal-like: first pane autofocuses its directory prompt on load.
   useEffect(() => {
@@ -141,6 +172,7 @@ export function Dashboard({ cfg }: DashboardProps) {
             }
           }}
           onClosePane={handleClosePane}
+          registerActions={registerActions}
           onToggleFullscreen={(paneId) => {
             setFullscreenPaneId(paneId);
             if (paneId) setFocusedPaneId(paneId);
