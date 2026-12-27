@@ -1,5 +1,6 @@
-// Presentational connection form. Owns no fetch/storage logic — the parent
-// hook (useServerConnection) supplies state and callbacks.
+// Compact connection status bar. Normal view shows only status + server URL;
+// the manual form lives in a collapsed section (dev auto-fill covers the
+// common case; manual entry remains for other servers / production builds).
 
 import type { ServerInfo } from '@opencode/client/promise';
 
@@ -9,6 +10,7 @@ import type { ServerConfig } from '../lib/connection';
 
 interface ConnectionPanelProps {
   draft: ServerConfig;
+  displayUrl?: string;
   onDraftChange: (patch: Partial<ServerConfig>) => void;
   onConnect: () => void;
   onDisconnect: () => void;
@@ -27,6 +29,7 @@ const STATUS_LABEL: Record<ConnectionStatus, string> = {
 
 export function ConnectionPanel({
   draft,
+  displayUrl,
   onDraftChange,
   onConnect,
   onDisconnect,
@@ -37,94 +40,114 @@ export function ConnectionPanel({
 }: ConnectionPanelProps) {
   const inputClass =
     'w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
+  const url = displayUrl ?? draft.baseUrl;
+  const dotClass =
+    status === 'connected'
+      ? 'bg-emerald-400'
+      : status === 'error'
+        ? 'bg-red-500'
+        : status === 'connecting'
+          ? 'animate-pulse bg-amber-400'
+          : 'bg-neutral-600';
+  const showNote = autofillNote?.includes('unavailable');
 
   return (
-    <section className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-neutral-200">Server connection</h2>
-        <span
-          className={
-            status === 'connected'
-              ? 'text-xs text-emerald-400'
-              : status === 'error'
-                ? 'text-xs text-red-400'
-                : 'text-xs text-neutral-500'
-          }
-        >
+    <section className="rounded-lg border border-neutral-800 bg-neutral-950 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+        <span className="text-sm font-medium text-neutral-200">
           {STATUS_LABEL[status]}
-          {status === 'connected' && serverInfo ? ` · v${serverInfo.version}` : ''}
+          {status === 'connected' && serverInfo ? (
+            <span className="text-neutral-500"> · v{serverInfo.version}</span>
+          ) : null}
         </span>
+        {url && (
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            title={`${url} (server) — username ${draft.username || 'opencode'}`}
+            className="truncate font-mono text-xs text-neutral-400 underline-offset-2 hover:text-neutral-200 hover:underline"
+          >
+            {url}
+          </a>
+        )}
+        <span className="flex-1" />
+        {showNote && <span className="text-[11px] text-amber-400/90">{autofillNote}</span>}
+        {error && (
+          <span className="w-full text-xs text-red-400" title={error.hint ?? undefined}>
+            {error.title}
+            {error.hint ? <span className="text-red-400/70"> — {error.hint}</span> : null}
+          </span>
+        )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block sm:col-span-2">
-          <span className="mb-1 block text-xs text-neutral-400">
-            Base URL <span className="text-neutral-600">(service mode port: `opencode service status`)</span>
-          </span>
-          <input
-            className={inputClass}
-            value={draft.baseUrl}
-            onChange={(e) => onDraftChange({ baseUrl: e.target.value })}
-            placeholder="http://127.0.0.1:19474"
-            spellCheck={false}
-          />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs text-neutral-400">Username</span>
-          <input
-            className={inputClass}
-            value={draft.username}
-            onChange={(e) => onDraftChange({ username: e.target.value })}
-            spellCheck={false}
-          />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs text-neutral-400">
-            Password <span className="text-neutral-600">(stored only in this browser)</span>
-          </span>
-          <input
-            className={inputClass}
-            type="password"
-            autoComplete="current-password"
-            value={draft.password}
-            onChange={(e) => onDraftChange({ password: e.target.value })}
-            placeholder="OPENCODE_PASSWORD"
-          />
-        </label>
-      </div>
-
-      {autofillNote && <p className="mt-3 text-[11px] text-neutral-500">{autofillNote}</p>}
-      {error && (
-        <div className="mt-3 rounded border border-red-900 bg-red-950/40 px-3 py-2 text-sm">
-          <p className="text-red-300">{error.title}</p>
-          {error.hint && <p className="mt-1 text-xs text-red-400/90">{error.hint}</p>}
+      <details className="group mt-2">
+        <summary className="cursor-pointer text-[11px] text-neutral-500 hover:text-neutral-300">
+          Manual connection settings
+        </summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="block sm:col-span-2">
+            <span className="mb-1 block text-xs text-neutral-400">
+              Base URL <span className="text-neutral-600">(service mode port: `opencode service status`)</span>
+            </span>
+            <input
+              className={inputClass}
+              value={draft.baseUrl}
+              onChange={(e) => onDraftChange({ baseUrl: e.target.value })}
+              placeholder="http://127.0.0.1:19474"
+              spellCheck={false}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-neutral-400">Username</span>
+            <input
+              className={inputClass}
+              value={draft.username}
+              onChange={(e) => onDraftChange({ username: e.target.value })}
+              spellCheck={false}
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-neutral-400">
+              Password <span className="text-neutral-600">(stored only in this browser)</span>
+            </span>
+            <input
+              className={inputClass}
+              type="password"
+              autoComplete="current-password"
+              value={draft.password}
+              onChange={(e) => onDraftChange({ password: e.target.value })}
+              placeholder="OPENCODE_PASSWORD"
+            />
+          </label>
         </div>
-      )}
 
-      <div className="mt-4 flex gap-2">
-        <button
-          type="button"
-          onClick={onConnect}
-          disabled={status === 'connecting'}
-          className="rounded bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-900 hover:bg-white disabled:opacity-50"
-        >
-          {status === 'connecting' ? 'Connecting…' : 'Save & test connection'}
-        </button>
-        <button
-          type="button"
-          onClick={onDisconnect}
-          className="rounded border border-neutral-700 px-4 py-2 text-sm text-neutral-300 hover:bg-neutral-900"
-        >
-          Disconnect & clear
-        </button>
-      </div>
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={onConnect}
+            disabled={status === 'connecting'}
+            className="rounded bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-900 hover:bg-white disabled:opacity-50"
+          >
+            {status === 'connecting' ? 'Connecting…' : 'Save & test connection'}
+          </button>
+          <button
+            type="button"
+            onClick={onDisconnect}
+            className="rounded border border-neutral-700 px-4 py-2 text-sm text-neutral-300 hover:bg-neutral-900"
+          >
+            Disconnect & clear
+          </button>
+        </div>
 
-      <p className="mt-3 text-xs leading-relaxed text-neutral-500">
-        Start a server with <code className="text-neutral-300">opencode serve --port 4096</code> or use
-        the shared background service (<code className="text-neutral-300">opencode service status</code>).
-        Localhost origins are allowed by default — no <code className="text-neutral-300">--cors</code> needed.
-        In dev mode the local service URL + password are auto-filled on open.
-      </p>
+        <p className="mt-3 text-xs leading-relaxed text-neutral-500">
+          Start a server with <code className="text-neutral-300">opencode serve --port 4096</code> or use
+          the shared background service (<code className="text-neutral-300">opencode service status</code>).
+          Localhost origins are allowed by default — no <code className="text-neutral-300">--cors</code> needed.
+          In dev mode the local service URL + password are auto-filled on open.
+        </p>
+      </details>
     </section>
   );
 }

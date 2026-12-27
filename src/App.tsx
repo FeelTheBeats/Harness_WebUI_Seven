@@ -25,6 +25,7 @@ function App() {
 
         <ConnectionPanel
           draft={connection.draft}
+          displayUrl={connection.activeConfig?.baseUrl ?? connection.draft.baseUrl}
           onDraftChange={connection.updateDraft}
           onConnect={() => void connection.connect()}
           onDisconnect={connection.disconnect}
