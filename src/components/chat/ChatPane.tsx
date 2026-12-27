@@ -252,6 +252,7 @@ export function ChatPane({
                 sessionBrowserRef.current?.focus();
               }}
               onCommand={executeTerminalCommand}
+              onCommandError={(msg) => appendTerm('err', msg)}
               onCreateSessionHere={() => void createSessionHere()}
             />
           </div>

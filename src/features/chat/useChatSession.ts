@@ -95,6 +95,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
       const output = await listMessages(cfg, sessionId, { limit: 200, order: 'desc' });
       const chronological = [...output.data].reverse();
       messageStore.setMessages(sessionId, chronological);
+      setActionError(null);
     } catch (err) {
       setActionError(describeError(err));
     } finally {
@@ -166,6 +167,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
           setModels(modelList);
           setProviders(providerList);
           setCatalogLoaded(true);
+          setActionError(null);
           // Cold directory: catalogs arrive asynchronously on the server.
           if (agentList.length > 0 || attempt === 3) break;
         } catch (err) {

@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { describeError } from '../../api/errors';
 import { listSubdirectoryNames } from '../../api/fs';
 import {
   HOME_DIRECTORY,
@@ -32,6 +33,8 @@ interface DirectoryFieldProps {
   onCommitted?: (raw: string) => void;
   /** Terminal commands handled by the parent (ls/pwd/clear/help...). Return true if handled. */
   onCommand?: (raw: string) => boolean;
+  /** Invalid cd target (directory does not exist) — parent logs it to the terminal. */
+  onCommandError?: (message: string) => void;
   /** Terminal commands: `open <n>` / bare `<n>` opens the n-th session. */
   onOpenSessionByIndex?: (index1Based: number) => boolean;
   /** Terminal command: bare `new` focuses the composer for a new session. */
@@ -54,6 +57,7 @@ export function DirectoryField({
   onNewSessionCommand,
   onCreateSessionHere,
   onCommand,
+  onCommandError,
 }: DirectoryFieldProps) {
   // Terminal-like: the prompt starts empty; the current directory shows in
   // the prompt prefix and via the `pwd` command, not as pre-filled text.
@@ -64,6 +68,7 @@ export function DirectoryField({
   const [listDir, setListDir] = useState(directory);
   const inputRef = useRef<HTMLInputElement>(null);
   const sessionNavRef = useRef(false);
+  const [commitError, setCommitError] = useState<string | null>(null);
 
   // Reflect external directory changes (e.g. /cd from the composer) when not editing:
   // the prompt line goes back to empty (like a fresh terminal line).
@@ -104,17 +109,29 @@ export function DirectoryField({
     };
   }, [cfg, directory, focused, text]);
 
-  function commit(raw: string, focusOnward = false) {
+  async function commit(raw: string, focusOnward = false) {
     const resolved =
       parseCdCommand(raw, directory, previousDirectory) ??
       resolveDirectoryInput(raw, directory);
     // Executing a command clears the prompt line (terminal-like).
     setText('');
-    if (resolved && resolved !== directory) {
-      onCommitDirectory(resolved);
+    if (!resolved || resolved === directory) {
+      // Enter in the prompt still moves focus onward to the session list.
+      if (focusOnward) onCommitted?.(raw);
+      return;
     }
-    // Enter in the prompt always moves focus onward to the session list,
-    // even for an empty line or unchanged directory (terminal-like flow).
+    // Validate before switching: a typo'd relative path must not strand the
+    // pane in a nonexistent location (server then errors on every load).
+    try {
+      await listSubdirectoryNames(cfg, resolved);
+    } catch (err) {
+      const message = describeError(err).title;
+      setCommitError(message);
+      onCommandError?.(message);
+      return;
+    }
+    setCommitError(null);
+    onCommitDirectory(resolved);
     if (focusOnward) onCommitted?.(raw);
   }
 
@@ -219,6 +236,7 @@ export function DirectoryField({
           value={text}
           onChange={(e) => {
             sessionNavRef.current = false;
+            setCommitError(null);
             setText(e.target.value);
           }}
           onFocus={() => setFocused(true)}
@@ -235,6 +253,11 @@ export function DirectoryField({
           className="min-w-0 flex-1 truncate bg-transparent py-1 font-mono text-[11px] text-neutral-200 focus:outline-none"
         />
       </div>
+      {commitError && (
+        <p role="alert" className="mt-1 text-[11px] text-red-400">
+          {commitError}
+        </p>
+      )}
 
       {focused && completions.length > 0 && (
         <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-44 overflow-y-auto rounded border border-neutral-700 bg-neutral-900 py-1 shadow-xl">
