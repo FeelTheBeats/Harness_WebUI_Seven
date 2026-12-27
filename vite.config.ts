@@ -55,7 +55,17 @@ function devServiceAuthPlugin(): Plugin {
       const discovered = discoverService()
       server.middlewares.use('/__seven__/service-auth', (req, res) => {
         const origin = req.headers.origin
-        if (!origin || !DEV_ORIGINS.has(origin)) {
+        // Browsers send no Origin header on same-origin GET fetches; fall back
+        // to Fetch Metadata (Sec-Fetch-Site: same-origin) plus a Host check.
+        // Cross-origin sites (any Origin, or Sec-Fetch-Site != same-origin)
+        // and header-less non-browser calls are still rejected.
+        const allowedOrigin = origin !== undefined && DEV_ORIGINS.has(origin)
+        const sameOriginFetch =
+          origin === undefined && req.headers['sec-fetch-site'] === 'same-origin'
+        const host = req.headers.host
+        const allowedHost =
+          host === `localhost:${DEV_PORT}` || host === `127.0.0.1:${DEV_PORT}`
+        if (!allowedHost || !(allowedOrigin || sameOriginFetch)) {
           res.statusCode = 403
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify({ error: 'forbidden' }))
