@@ -1,7 +1,7 @@
 // Terminal-like session picker for an empty pane: lists sessions in the
 // current directory (newest first) plus subdirectories containing sessions.
 
-import { useEffect, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { SessionInfo } from '@opencode/client/promise';
 
@@ -17,6 +17,18 @@ export interface SessionBrowserProps {
   onOpen: (sessionId: string) => void;
   onCd: (directory: string) => void;
   onStartNew: () => void;
+  onFocusDirectory?: () => void;
+}
+
+/** Imperative keyboard surface used by the pane's directory field. */
+export interface SessionBrowserHandle {
+  /** Move the session highlight; false when there is nothing to move over. */
+  move: (delta: 1 | -1) => boolean;
+  /** Open the highlighted session if the user navigated here by keyboard. */
+  openHighlighted: () => boolean;
+  /** Open the n-th session (1-based, terminal `open <n>` command). */
+  openByIndex: (index1Based: number) => boolean;
+  focus: () => void;
 }
 
 interface SubdirRow {
@@ -50,7 +62,10 @@ function sessionTimestamp(session: SessionInfo): number {
   return session.time?.updated ?? session.time?.created ?? 0;
 }
 
-export function SessionBrowser({ cfg, directory, onOpen, onCd, onStartNew }: SessionBrowserProps) {
+export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserProps>(
+  function SessionBrowser({ cfg, directory, onOpen, onCd, onStartNew, onFocusDirectory }, ref) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const navActiveRef = useRef(false);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [subdirs, setSubdirs] = useState<SubdirRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,6 +80,7 @@ export function SessionBrowser({ cfg, directory, onOpen, onCd, onStartNew }: Ses
     setSessions([]);
     setSubdirs([]);
     setHighlight(0);
+    navActiveRef.current = false;
 
     (async () => {
       try {
@@ -117,12 +133,19 @@ export function SessionBrowser({ cfg, directory, onOpen, onCd, onStartNew }: Ses
   }, [cfg, directory]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onFocusDirectory?.();
+      return;
+    }
     if (sessions.length === 0) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
+      navActiveRef.current = true;
       setHighlight((prev) => (prev + 1) % sessions.length);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
+      navActiveRef.current = true;
       setHighlight((prev) => (prev - 1 + sessions.length) % sessions.length);
     } else if (event.key === 'Enter') {
       event.preventDefault();
@@ -131,10 +154,40 @@ export function SessionBrowser({ cfg, directory, onOpen, onCd, onStartNew }: Ses
     }
   }
 
+  useImperativeHandle(ref, () => ({
+    move: (delta) => {
+      if (sessions.length === 0) return false;
+      navActiveRef.current = true;
+      setHighlight((prev) =>
+        delta === 1
+          ? (prev + 1) % sessions.length
+          : (prev - 1 + sessions.length) % sessions.length,
+      );
+      return true;
+    },
+    openHighlighted: () => {
+      if (!navActiveRef.current) return false;
+      const session = sessions[highlight];
+      if (!session) return false;
+      navActiveRef.current = false;
+      onOpen(session.id);
+      return true;
+    },
+    openByIndex: (index1Based) => {
+      const session = sessions[index1Based - 1];
+      if (!session) return false;
+      navActiveRef.current = false;
+      onOpen(session.id);
+      return true;
+    },
+    focus: () => containerRef.current?.focus(),
+  }));
+
   const basename = directoryBaseName(directory);
 
   return (
     <div
+      ref={containerRef}
       data-testid="session-browser"
       tabIndex={0}
       role="region"
@@ -185,11 +238,15 @@ export function SessionBrowser({ cfg, directory, onOpen, onCd, onStartNew }: Ses
               data-testid="session-browser-row"
               aria-label={`Open session ${title}`}
               onClick={() => onOpen(session.id)}
-              onMouseEnter={() => setHighlight(index)}
+              onMouseEnter={() => {
+                navActiveRef.current = true;
+                setHighlight(index);
+              }}
               className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs ${
                 index === highlight ? 'bg-neutral-800' : 'hover:bg-neutral-900'
               }`}
             >
+              <span className="shrink-0 font-mono text-[10px] text-neutral-600">{index + 1}.</span>
               <span className="min-w-0 flex-1 truncate text-neutral-200" title={title}>
                 {title}
               </span>
@@ -240,4 +297,5 @@ export function SessionBrowser({ cfg, directory, onOpen, onCd, onStartNew }: Ses
       )}
     </div>
   );
-}
+  },
+);

@@ -26,6 +26,14 @@ export function Dashboard({ cfg }: DashboardProps) {
   const leaves = useMemo(() => allLeaves(layout.tree), [layout.tree]);
   const [focusedPaneId, setFocusedPaneId] = useState<string | null>(null);
   const [fullscreenPaneId, setFullscreenPaneId] = useState<string | null>(null);
+  const [autoFocusPaneId, setAutoFocusPaneId] = useState<string | null>(null);
+
+  // Terminal-like: first pane autofocuses its directory prompt on load.
+  useEffect(() => {
+    if (autoFocusPaneId === null && leaves[0]) {
+      setAutoFocusPaneId(leaves[0].id);
+    }
+  }, [autoFocusPaneId, leaves]);
   const [recentDirectories, setRecentDirectories] = useState<string[]>([]);
 
   // Recent project directories for DirectoryField chips (best-effort).
@@ -73,7 +81,10 @@ export function Dashboard({ cfg }: DashboardProps) {
       if (!targetId) return;
       const target = leaves.find((leaf) => leaf.id === targetId);
       const result = layout.splitLeaf(targetId, direction, target?.directory ?? '/');
-      if (result.newPaneId) setFocusedPaneId(result.newPaneId);
+      if (result.newPaneId) {
+        setFocusedPaneId(result.newPaneId);
+        setAutoFocusPaneId(result.newPaneId);
+      }
     },
     [focusedPaneId, layout, leaves],
   );
@@ -117,13 +128,17 @@ export function Dashboard({ cfg }: DashboardProps) {
           cfg={cfg}
           pane={leaf}
           recentDirectories={recentDirectories}
+          autoFocusDirectory={autoFocusPaneId === leaf.id}
           isFocused={focusedPaneId === leaf.id}
           isFullscreen={fullscreenPaneId === leaf.id}
           onSessionChange={handleSessionChange}
           onDirectoryChange={handleDirectoryChange}
           onSplit={(paneId, direction) => {
             const result = layout.splitLeaf(paneId, direction, leaf.directory);
-            if (result.newPaneId) setFocusedPaneId(result.newPaneId);
+            if (result.newPaneId) {
+              setFocusedPaneId(result.newPaneId);
+              setAutoFocusPaneId(result.newPaneId);
+            }
           }}
           onClosePane={handleClosePane}
           onToggleFullscreen={(paneId) => {
@@ -142,6 +157,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       handleSessionChange,
       layout,
       recentDirectories,
+      autoFocusPaneId,
     ],
   );
 

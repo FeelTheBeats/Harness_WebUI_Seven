@@ -24,6 +24,16 @@ interface DirectoryFieldProps {
   recentDirectories?: string[];
   onCommitDirectory: (directory: string) => void;
   registerInput?: (element: HTMLInputElement | null) => void;
+  /** Delegate ↑/↓ to the session list when no completions are showing. */
+  onNavigateSessions?: (delta: 1 | -1) => boolean;
+  /** Open the session highlighted via delegated navigation, if any. */
+  onOpenHighlightedSession?: () => boolean;
+  /** After an Enter-commit actually changes directory, move focus onward. */
+  onCommitted?: () => void;
+  /** Terminal commands: `open <n>` / bare `<n>` opens the n-th session. */
+  onOpenSessionByIndex?: (index1Based: number) => boolean;
+  /** Terminal command: bare `new` focuses the composer for a new session. */
+  onNewSessionCommand?: () => boolean;
 }
 
 export function DirectoryField({
@@ -33,6 +43,11 @@ export function DirectoryField({
   recentDirectories = [],
   onCommitDirectory,
   registerInput,
+  onNavigateSessions,
+  onOpenHighlightedSession,
+  onCommitted,
+  onOpenSessionByIndex,
+  onNewSessionCommand,
 }: DirectoryFieldProps) {
   const [text, setText] = useState(directory);
   const [focused, setFocused] = useState(false);
@@ -40,6 +55,7 @@ export function DirectoryField({
   const [highlight, setHighlight] = useState(-1);
   const [listDir, setListDir] = useState(directory);
   const inputRef = useRef<HTMLInputElement>(null);
+  const sessionNavRef = useRef(false);
 
   // Reflect external directory changes (e.g. /cd from the composer) when not editing.
   useEffect(() => {
@@ -79,7 +95,7 @@ export function DirectoryField({
     };
   }, [cfg, directory, focused, text]);
 
-  function commit(raw: string) {
+  function commit(raw: string, focusOnward = false) {
     const resolved =
       parseCdCommand(raw, directory, previousDirectory) ??
       resolveDirectoryInput(raw, directory);
@@ -88,7 +104,17 @@ export function DirectoryField({
       return;
     }
     setText(resolved);
-    if (resolved !== directory) onCommitDirectory(resolved);
+    if (resolved !== directory) {
+      onCommitDirectory(resolved);
+    }
+    // Enter in the prompt always moves focus onward to the session list,
+    // even when the directory did not change (terminal-like flow).
+    if (focusOnward) onCommitted?.();
+  }
+
+  /** Completions are "active" only while typing a path other than the current directory. */
+  function completionsActive(): boolean {
+    return completions.length > 0 && resolveDirectoryInput(text, directory) !== directory;
   }
 
   function acceptCompletion(name: string) {
@@ -98,22 +124,44 @@ export function DirectoryField({
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown' && completions.length > 0) {
-      e.preventDefault();
-      setHighlight((h) => (h + 1) % completions.length);
-    } else if (e.key === 'ArrowUp' && completions.length > 0) {
-      e.preventDefault();
-      setHighlight((h) => (h <= 0 ? completions.length - 1 : h - 1));
+    if (e.key === 'ArrowDown') {
+      if (completionsActive()) {
+        e.preventDefault();
+        setHighlight((h) => (h + 1) % completions.length);
+      } else if (onNavigateSessions?.(1)) {
+        e.preventDefault();
+        sessionNavRef.current = true;
+      }
+    } else if (e.key === 'ArrowUp') {
+      if (completionsActive()) {
+        e.preventDefault();
+        setHighlight((h) => (h <= 0 ? completions.length - 1 : h - 1));
+      } else if (onNavigateSessions?.(-1)) {
+        e.preventDefault();
+        sessionNavRef.current = true;
+      }
     } else if (e.key === 'Tab') {
       e.preventDefault();
       const pick = highlight >= 0 ? completions[highlight] : completions[0];
       if (pick) acceptCompletion(pick);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const pick = highlight >= 0 ? completions[highlight] : undefined;
-      if (pick) acceptCompletion(pick);
-      else commit(text);
+      const pick = completionsActive() && highlight >= 0 ? completions[highlight] : undefined;
+      const trimmed = text.trim();
+      const openMatch = trimmed.match(/^(?:open\s+)?(\d+)$/);
+      if (pick) {
+        acceptCompletion(pick);
+      } else if (sessionNavRef.current && onOpenHighlightedSession?.()) {
+        sessionNavRef.current = false;
+      } else if (openMatch && onOpenSessionByIndex?.(Number(openMatch[1]))) {
+        sessionNavRef.current = false;
+      } else if (trimmed === 'new' && onNewSessionCommand?.()) {
+        sessionNavRef.current = false;
+      } else {
+        commit(text, true);
+      }
     } else if (e.key === 'Escape') {
+      sessionNavRef.current = false;
       setText(directory);
       setCompletions([]);
       inputRef.current?.blur();
@@ -138,7 +186,10 @@ export function DirectoryField({
           registerInput?.(el);
         }}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          sessionNavRef.current = false;
+          setText(e.target.value);
+        }}
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);

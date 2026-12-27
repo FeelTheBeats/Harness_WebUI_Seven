@@ -11,7 +11,7 @@ import { Composer } from './Composer';
 import { DirectoryField } from './DirectoryField';
 import { MessageList } from './MessageList';
 import { PermissionBar } from './PermissionBar';
-import { SessionBrowser } from './SessionBrowser';
+import { SessionBrowser, type SessionBrowserHandle } from './SessionBrowser';
 import { SessionDiffPanel } from './SessionDiffPanel';
 import { useChatSession } from '../../features/chat/useChatSession';
 
@@ -19,6 +19,7 @@ interface ChatPaneProps {
   cfg: ServerConfig;
   pane: PaneLeaf;
   recentDirectories?: string[];
+  autoFocusDirectory?: boolean;
   isFocused: boolean;
   isFullscreen: boolean;
   onSessionChange: (paneId: string, sessionId: string | null) => void;
@@ -35,6 +36,7 @@ export function ChatPane({
   cfg,
   pane,
   recentDirectories,
+  autoFocusDirectory,
   isFocused,
   isFullscreen,
   onSessionChange,
@@ -54,6 +56,18 @@ export function ChatPane({
   const [errorDismissed, setErrorDismissed] = useState(false);
   const dirInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const sessionBrowserRef = useRef<SessionBrowserHandle | null>(null);
+  const autoFocusedRef = useRef(false);
+
+  // Terminal-like: a freshly mounted / newly split pane starts with its
+  // directory prompt focused, ready to type without clicking.
+  useEffect(() => {
+    if (autoFocusDirectory && !autoFocusedRef.current) {
+      autoFocusedRef.current = true;
+      dirInputRef.current?.focus();
+      dirInputRef.current?.select();
+    }
+  }, [autoFocusDirectory]);
 
   // Previous directory for `cd -` (render-phase adjustment pattern).
   const [prevDir, setPrevDir] = useState<string | null>(null);
@@ -139,6 +153,14 @@ export function ChatPane({
               registerInput={(el) => {
                 dirInputRef.current = el;
               }}
+              onNavigateSessions={(delta) => sessionBrowserRef.current?.move(delta) ?? false}
+              onOpenHighlightedSession={() => sessionBrowserRef.current?.openHighlighted() ?? false}
+              onOpenSessionByIndex={(n) => sessionBrowserRef.current?.openByIndex(n) ?? false}
+              onNewSessionCommand={() => {
+                textareaRef.current?.focus();
+                return true;
+              }}
+              onCommitted={() => sessionBrowserRef.current?.focus()}
             />
           </div>
           <span className="shrink-0 pt-1 text-[11px] text-neutral-600">
@@ -174,11 +196,13 @@ export function ChatPane({
 
       {!pane.sessionId && (
         <SessionBrowser
+          ref={sessionBrowserRef}
           cfg={cfg}
           directory={pane.directory}
           onOpen={(id) => onSessionChange(pane.id, id)}
           onCd={(dir) => onDirectoryChange(pane.id, dir)}
           onStartNew={() => textareaRef.current?.focus()}
+          onFocusDirectory={focusDirectory}
         />
       )}
 
