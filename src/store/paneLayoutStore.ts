@@ -22,7 +22,7 @@ export interface PaneSplit {
 
 export type PaneNode = PaneLeaf | PaneSplit;
 
-const DEFAULT_DIRECTORY = '/root/Lab/my_github/Seven_agents_dashboard';
+const DEFAULT_DIRECTORY = '/root';
 const STORAGE_KEY = 'seven.panes.v1';
 const MIN_RATIO = 0.15;
 const MAX_RATIO = 0.85;

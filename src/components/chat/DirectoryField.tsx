@@ -55,7 +55,9 @@ export function DirectoryField({
   onCreateSessionHere,
   onCommand,
 }: DirectoryFieldProps) {
-  const [text, setText] = useState(directory);
+  // Terminal-like: the prompt starts empty; the current directory shows in
+  // the prompt prefix and via the `pwd` command, not as pre-filled text.
+  const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const [completions, setCompletions] = useState<string[]>([]);
   const [highlight, setHighlight] = useState(-1);
@@ -63,9 +65,10 @@ export function DirectoryField({
   const inputRef = useRef<HTMLInputElement>(null);
   const sessionNavRef = useRef(false);
 
-  // Reflect external directory changes (e.g. /cd from the composer) when not editing.
+  // Reflect external directory changes (e.g. /cd from the composer) when not editing:
+  // the prompt line goes back to empty (like a fresh terminal line).
   useEffect(() => {
-    if (!focused) setText(directory);
+    if (!focused) setText('');
   }, [directory, focused]);
 
   // Fetch completions for the directory portion of the current text.
@@ -105,16 +108,13 @@ export function DirectoryField({
     const resolved =
       parseCdCommand(raw, directory, previousDirectory) ??
       resolveDirectoryInput(raw, directory);
-    if (!resolved) {
-      setText(directory);
-      return;
-    }
-    setText(resolved);
-    if (resolved !== directory) {
+    // Executing a command clears the prompt line (terminal-like).
+    setText('');
+    if (resolved && resolved !== directory) {
       onCommitDirectory(resolved);
     }
     // Enter in the prompt always moves focus onward to the session list,
-    // even when the directory did not change (terminal-like flow).
+    // even for an empty line or unchanged directory (terminal-like flow).
     if (focusOnward) onCommitted?.(raw);
   }
 
@@ -173,12 +173,18 @@ export function DirectoryField({
       }
     } else if (e.key === 'Escape') {
       sessionNavRef.current = false;
-      setText(directory);
+      setText('');
       setCompletions([]);
       inputRef.current?.blur();
     }
   }
 
+  const promptLabel =
+    directory === HOME_DIRECTORY
+      ? '~'
+      : directory.startsWith(`${HOME_DIRECTORY}/`)
+        ? `~${directory.slice(HOME_DIRECTORY.length)}`
+        : directory;
   const parent = parentDirectory(directory);
   const chips: Array<{ label: string; value: string; title: string }> = [
     { label: '..', value: parent, title: parent },
@@ -192,8 +198,12 @@ export function DirectoryField({
   return (
     <div className="relative">
       <div className="flex items-center gap-1.5 rounded border border-neutral-800 bg-neutral-900/60 px-2 transition-colors focus-within:border-emerald-700">
-        <span aria-hidden="true" className="shrink-0 select-none font-mono text-[11px] font-semibold text-emerald-400">
-          {directoryBaseName(directory)} $
+        <span
+          aria-hidden="true"
+          title={directory}
+          className="max-w-56 shrink-0 truncate select-none font-mono text-[11px] font-semibold text-emerald-400"
+        >
+          {promptLabel} $
         </span>
         <input
           ref={(el) => {
@@ -213,6 +223,7 @@ export function DirectoryField({
           }}
           onKeyDown={onKeyDown}
           spellCheck={false}
+          placeholder="cd <path> · ls · pwd · open <n> · help"
           aria-label="Pane directory (type a path or cd command, ↑↓ to complete)"
           title="Terminal prompt — type a path, relative path, or cd command. ↑/↓ complete/select, Enter accepts/commits/opens, Esc reverts."
           className="min-w-0 flex-1 truncate bg-transparent py-1 font-mono text-[11px] text-neutral-200 focus:outline-none"

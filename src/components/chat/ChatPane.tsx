@@ -248,7 +248,7 @@ export function ChatPane({
                 return true;
               }}
               onCommitted={(raw) => {
-                appendTerm('cmd', raw.trim());
+                if (raw.trim()) appendTerm('cmd', raw.trim());
                 sessionBrowserRef.current?.focus();
               }}
               onCommand={executeTerminalCommand}
