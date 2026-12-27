@@ -5,8 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { describeError } from '../../api/errors';
-import { listDirectoryEntries } from '../../api/fs';
-import { parseCdCommand, resolveDirectoryInput } from '../../lib/cdPath';
+import { listDirectoryEntries, listSubdirectoryNames } from '../../api/fs';
+import { parseCdCommand, parentDirectory, resolveDirectoryInput } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
 import type { PaneLeaf } from '../../store/paneLayoutStore';
 import { Composer } from './Composer';
@@ -146,6 +146,37 @@ export function ChatPane({
         return false;
     }
   }
+
+  // Self-heal a pane stranded in a nonexistent directory (e.g. restored
+  // layout pointing at a deleted/typo'd path): walk up to the nearest
+  // existing ancestor instead of erroring forever.
+  const triedInvalidDirRef = useRef<string | null>(null);
+  useEffect(() => {
+    const title = chat.actionError?.title ?? '';
+    if (!title.includes('Location not found')) return;
+    if (triedInvalidDirRef.current === pane.directory) return;
+    triedInvalidDirRef.current = pane.directory;
+    const invalidDir = pane.directory;
+    void (async () => {
+      // Validate the current directory itself first: the error may be stale
+      // (from a previous directory) while this one is perfectly valid.
+      let dir = invalidDir;
+      for (;;) {
+        try {
+          await listSubdirectoryNames(cfg, dir);
+        } catch {
+          if (dir === '/') return;
+          dir = parentDirectory(dir);
+          continue;
+        }
+        if (dir !== invalidDir) {
+          appendTerm('err', `Directory no longer exists: ${invalidDir} — moved to ${dir}`);
+          onDirectoryChange(pane.id, dir);
+        }
+        return;
+      }
+    })();
+  }, [chat.actionError, pane.directory, cfg, onDirectoryChange, pane.id]);
 
   function handleSend() {
     const trimmed = chat.draft.trim();
