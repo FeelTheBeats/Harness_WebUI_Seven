@@ -304,8 +304,8 @@ export function ChatPane({
               }}
               onCommitted={(raw) => {
                 if (raw.trim()) appendTerm('cmd', raw.trim());
-                sessionBrowserRef.current?.focus();
               }}
+              onMoveFocusToSessions={() => sessionBrowserRef.current?.focus()}
               onCommand={executeTerminalCommand}
               onCommandError={(msg) => appendTerm('err', msg)}
               onCreateSessionHere={() => void createSessionHere()}

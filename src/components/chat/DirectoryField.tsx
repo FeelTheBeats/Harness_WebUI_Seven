@@ -29,8 +29,10 @@ interface DirectoryFieldProps {
   onNavigateSessions?: (delta: 1 | -1) => boolean;
   /** Open the session highlighted via delegated navigation, if any. */
   onOpenHighlightedSession?: () => boolean;
-  /** After an Enter-commit, move focus onward; receives the typed text for terminal logging. */
+  /** After an Enter-commit; receives the typed text for terminal logging. */
   onCommitted?: (raw: string) => void;
+  /** Move focus to the session list (empty/same-directory Enter only; a real cd keeps the cursor here). */
+  onMoveFocusToSessions?: () => void;
   /** Terminal commands handled by the parent (ls/pwd/clear/help...). Return true if handled. */
   onCommand?: (raw: string) => boolean;
   /** Invalid cd target (directory does not exist) — parent logs it to the terminal. */
@@ -53,6 +55,7 @@ export function DirectoryField({
   onNavigateSessions,
   onOpenHighlightedSession,
   onCommitted,
+  onMoveFocusToSessions,
   onOpenSessionByIndex,
   onNewSessionCommand,
   onCreateSessionHere,
@@ -85,8 +88,11 @@ export function DirectoryField({
     // Executing a command clears the prompt line (terminal-like).
     setText('');
     if (!resolved || resolved === directory) {
-      // Enter in the prompt still moves focus onward to the session list.
-      if (focusOnward) onCommitted?.(raw);
+      // Empty/same-directory Enter: move focus onward to the session list.
+      if (focusOnward) {
+        onCommitted?.(raw);
+        onMoveFocusToSessions?.();
+      }
       return;
     }
     // Validate before switching: a typo'd relative path must not strand the
@@ -101,6 +107,7 @@ export function DirectoryField({
     }
     setCommitError(null);
     onCommitDirectory(resolved);
+    // A real cd keeps the cursor in the prompt (like a shell): only log it.
     if (focusOnward) onCommitted?.(raw);
   }
 
