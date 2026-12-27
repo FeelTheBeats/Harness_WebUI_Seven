@@ -13,9 +13,14 @@ import {
 } from '../store/paneLayoutStore';
 import { applyServerEvent } from '../store/eventRouter';
 import { messageStore } from '../store/messageStore';
+import type { SessionInfo } from '@opencode/client/promise';
+
+import { BoardMode } from './BoardMode';
 import { ChatPane, type PaneActions } from './chat/ChatPane';
 import { GlobalPermissionInbox } from './GlobalPermissionInbox';
 import { SplitContainer } from './chat/SplitContainer';
+
+type DashboardMode = 'geek' | 'board';
 
 interface DashboardProps {
   cfg: ServerConfig;
@@ -29,6 +34,21 @@ export function Dashboard({ cfg }: DashboardProps) {
   const [autoFocusPaneId, setAutoFocusPaneId] = useState<string | null>(null);
   const paneActionsRef = useRef(new Map<string, PaneActions>());
 
+  const [mode, setMode] = useState<DashboardMode>(() => {
+    try {
+      return localStorage.getItem('seven.dashboard.mode.v1') === 'board' ? 'board' : 'geek';
+    } catch {
+      return 'geek';
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('seven.dashboard.mode.v1', mode);
+    } catch {
+      // storage unavailable — mode just won't persist
+    }
+  }, [mode]);
+
   const registerActions = useCallback((paneId: string, actions: PaneActions | null) => {
     if (actions) paneActionsRef.current.set(paneId, actions);
     else paneActionsRef.current.delete(paneId);
@@ -37,9 +57,15 @@ export function Dashboard({ cfg }: DashboardProps) {
   // Global keyboard shortcuts (work from any focus target inside the panes):
   //   Alt+T / Ctrl+`  focus the focused pane's terminal prompt
   //   Alt+N           create a new session in the focused pane's directory
+  //   Alt+B           toggle geek <> board mode
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.repeat) return;
+      if (event.altKey && event.code === 'KeyB') {
+        event.preventDefault();
+        setMode((prev) => (prev === 'geek' ? 'board' : 'geek'));
+        return;
+      }
       const isTerminalFocus =
         (event.ctrlKey && event.key === '`') || (event.altKey && event.code === 'KeyT');
       const isNewSession = event.altKey && event.code === 'KeyN';
@@ -141,6 +167,24 @@ export function Dashboard({ cfg }: DashboardProps) {
     [layout],
   );
 
+  // Board mode: open a session card into the focused pane (geek view).
+  const enterSession = useCallback(
+    (session: SessionInfo) => {
+      const target = leaves.find((leaf) => leaf.id === focusedPaneId) ?? leaves[0];
+      if (!target) return;
+      const dir = session.location?.directory;
+      if (dir && dir !== target.directory) {
+        layout.setLeafDirectory(target.id, dir);
+      }
+      layout.setLeafSession(target.id, session.id);
+      setFocusedPaneId(target.id);
+      setAutoFocusPaneId(target.id);
+      setFullscreenPaneId(null);
+      setMode('geek');
+    },
+    [focusedPaneId, layout, leaves],
+  );
+
   const handleClosePane = useCallback(
     (paneId: string) => {
       layout.closeLeaf(paneId);
@@ -196,45 +240,94 @@ export function Dashboard({ cfg }: DashboardProps) {
   const toolButton =
     'rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 hover:bg-neutral-900';
 
+  const modeButton = (active: boolean) =>
+    active
+      ? 'bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-900'
+      : 'px-3 py-1.5 text-xs text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200';
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-neutral-500">
-          {leaves.length} pane{leaves.length === 1 ? '' : 's'}
-        </span>
-        <span className="flex-1" />
-        <button type="button" className={toolButton} onClick={() => splitFocused('horizontal')}>
-          Split right
-        </button>
-        <button type="button" className={toolButton} onClick={() => splitFocused('vertical')}>
-          Split down
-        </button>
-        <button
-          type="button"
-          className={toolButton}
-          disabled={leaves.length < 2}
-          onClick={swapFirstTwoSessions}
-          title="Swap the sessions of the first two panes"
+        <div
+          role="tablist"
+          aria-label="Dashboard mode"
+          className="flex overflow-hidden rounded border border-neutral-700"
         >
-          Swap sessions
-        </button>
-        {fullscreenPaneId && (
-          <button type="button" className={toolButton} onClick={() => setFullscreenPaneId(null)}>
-            Exit fullscreen
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'geek'}
+            data-testid="mode-geek"
+            title="终端分屏模式 (Alt+B)"
+            className={modeButton(mode === 'geek')}
+            onClick={() => setMode('geek')}
+          >
+            极客模式
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'board'}
+            data-testid="mode-board"
+            title="会话卡片看板 (Alt+B)"
+            className={modeButton(mode === 'board')}
+            onClick={() => setMode('board')}
+          >
+            看板模式
+          </button>
+        </div>
+        {mode === 'geek' && (
+          <span className="text-xs text-neutral-500">
+            {leaves.length} pane{leaves.length === 1 ? '' : 's'}
+          </span>
+        )}
+        <span className="flex-1" />
+        {mode === 'geek' && (
+          <>
+            <button type="button" className={toolButton} onClick={() => splitFocused('horizontal')}>
+              Split right
+            </button>
+            <button type="button" className={toolButton} onClick={() => splitFocused('vertical')}>
+              Split down
+            </button>
+            <button
+              type="button"
+              className={toolButton}
+              disabled={leaves.length < 2}
+              onClick={swapFirstTwoSessions}
+              title="Swap the sessions of the first two panes"
+            >
+              Swap sessions
+            </button>
+            {fullscreenPaneId && (
+              <button type="button" className={toolButton} onClick={() => setFullscreenPaneId(null)}>
+                Exit fullscreen
+              </button>
+            )}
+          </>
         )}
       </div>
 
       <GlobalPermissionInbox cfg={cfg} />
 
-      <div className="min-h-[480px] flex-1 rounded-lg border border-neutral-800">
-        <SplitContainer
-          node={layout.tree}
-          renderLeaf={renderLeaf}
-          fullscreenPaneId={fullscreenPaneId}
-          onRatioChange={(splitId, ratio) => layout.setSplitRatio(splitId, ratio)}
-        />
-      </div>
+      {mode === 'board' ? (
+        <div className="min-h-[480px] flex-1 overflow-y-auto rounded-lg border border-neutral-800 p-4">
+          <BoardMode
+            cfg={cfg}
+            additionalDirectories={leaves.map((leaf) => leaf.directory)}
+            onOpenSession={enterSession}
+          />
+        </div>
+      ) : (
+        <div className="min-h-[480px] flex-1 rounded-lg border border-neutral-800">
+          <SplitContainer
+            node={layout.tree}
+            renderLeaf={renderLeaf}
+            fullscreenPaneId={fullscreenPaneId}
+            onRatioChange={(splitId, ratio) => layout.setSplitRatio(splitId, ratio)}
+          />
+        </div>
+      )}
     </div>
   );
 }
