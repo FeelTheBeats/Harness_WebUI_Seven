@@ -28,8 +28,10 @@ interface DirectoryFieldProps {
   onNavigateSessions?: (delta: 1 | -1) => boolean;
   /** Open the session highlighted via delegated navigation, if any. */
   onOpenHighlightedSession?: () => boolean;
-  /** After an Enter-commit actually changes directory, move focus onward. */
-  onCommitted?: () => void;
+  /** After an Enter-commit, move focus onward; receives the typed text for terminal logging. */
+  onCommitted?: (raw: string) => void;
+  /** Terminal commands handled by the parent (ls/pwd/clear/help...). Return true if handled. */
+  onCommand?: (raw: string) => boolean;
   /** Terminal commands: `open <n>` / bare `<n>` opens the n-th session. */
   onOpenSessionByIndex?: (index1Based: number) => boolean;
   /** Terminal command: bare `new` focuses the composer for a new session. */
@@ -48,6 +50,7 @@ export function DirectoryField({
   onCommitted,
   onOpenSessionByIndex,
   onNewSessionCommand,
+  onCommand,
 }: DirectoryFieldProps) {
   const [text, setText] = useState(directory);
   const [focused, setFocused] = useState(false);
@@ -109,7 +112,7 @@ export function DirectoryField({
     }
     // Enter in the prompt always moves focus onward to the session list,
     // even when the directory did not change (terminal-like flow).
-    if (focusOnward) onCommitted?.();
+    if (focusOnward) onCommitted?.(raw);
   }
 
   /** Completions are "active" only while typing a path other than the current directory. */
@@ -157,6 +160,8 @@ export function DirectoryField({
         sessionNavRef.current = false;
       } else if (trimmed === 'new' && onNewSessionCommand?.()) {
         sessionNavRef.current = false;
+      } else if (onCommand?.(trimmed)) {
+        sessionNavRef.current = false;
       } else {
         commit(text, true);
       }
@@ -182,7 +187,7 @@ export function DirectoryField({
     <div className="relative">
       <div className="flex items-center gap-1.5 rounded border border-neutral-800 bg-neutral-900/60 px-2 transition-colors focus-within:border-emerald-700">
         <span aria-hidden="true" className="shrink-0 select-none font-mono text-[11px] font-semibold text-emerald-400">
-          $
+          {directoryBaseName(directory)} $
         </span>
         <input
           ref={(el) => {

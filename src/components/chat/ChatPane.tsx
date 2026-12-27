@@ -4,7 +4,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { parseCdCommand } from '../../lib/cdPath';
+import { describeError } from '../../api/errors';
+import { listDirectoryEntries } from '../../api/fs';
+import { parseCdCommand, resolveDirectoryInput } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
 import type { PaneLeaf } from '../../store/paneLayoutStore';
 import { Composer } from './Composer';
@@ -13,6 +15,7 @@ import { MessageList } from './MessageList';
 import { PermissionBar } from './PermissionBar';
 import { SessionBrowser, type SessionBrowserHandle } from './SessionBrowser';
 import { SessionDiffPanel } from './SessionDiffPanel';
+import { TerminalLog, type TerminalLine } from './TerminalLog';
 import { useChatSession } from '../../features/chat/useChatSession';
 
 interface ChatPaneProps {
@@ -80,6 +83,60 @@ export function ChatPane({
   useEffect(() => {
     setErrorDismissed(false);
   }, [chat.actionError]);
+
+  // ---- Terminal output log (empty-pane browsing: ls/pwd/clear/help + cd echo)
+  const [termLines, setTermLines] = useState<TerminalLine[]>([]);
+  const termLineIdRef = useRef(0);
+  const appendTerm = (kind: TerminalLine['kind'], text: string) => {
+    const id = ++termLineIdRef.current;
+    setTermLines((prev) => [...prev.slice(-199), { id, kind, text }]);
+  };
+
+  function executeTerminalCommand(raw: string): boolean {
+    const trimmed = raw.trim();
+    const [word, ...rest] = trimmed.split(/\s+/);
+    switch (word) {
+      case 'pwd':
+        appendTerm('cmd', trimmed);
+        appendTerm('out', pane.directory);
+        return true;
+      case 'ls':
+      case 'll': {
+        appendTerm('cmd', trimmed);
+        const target = rest.length
+          ? resolveDirectoryInput(rest.join(' '), pane.directory)
+          : pane.directory;
+        if (!target) {
+          appendTerm('err', `ls: invalid path: ${rest.join(' ')}`);
+          return true;
+        }
+        void listDirectoryEntries(cfg, target)
+          .then((entries) => {
+            if (entries.length === 0) appendTerm('out', '(empty)');
+            else for (const e of entries) appendTerm('out', e.isDirectory ? `${e.name}/` : e.name);
+          })
+          .catch((err) => appendTerm('err', describeError(err).title));
+        return true;
+      }
+      case 'clear':
+        setTermLines([]);
+        return true;
+      case 'help':
+        appendTerm('cmd', trimmed);
+        for (const line of [
+          'Commands:',
+          '  cd <path>   change directory (paths, cd .., cd -, cd ~ also work)',
+          '  ls [path]   list files in current or given directory',
+          '  pwd         print working directory (new sessions open here)',
+          '  open <n>    open session n from the list (or ↑↓ + Enter)',
+          '  new         new session here (focus message box)',
+          '  clear       clear this output',
+        ]) appendTerm('out', line);
+        return true;
+      default:
+        return false;
+    }
+  }
 
   function handleSend() {
     const trimmed = chat.draft.trim();
@@ -155,12 +212,21 @@ export function ChatPane({
               }}
               onNavigateSessions={(delta) => sessionBrowserRef.current?.move(delta) ?? false}
               onOpenHighlightedSession={() => sessionBrowserRef.current?.openHighlighted() ?? false}
-              onOpenSessionByIndex={(n) => sessionBrowserRef.current?.openByIndex(n) ?? false}
+              onOpenSessionByIndex={(n) => {
+                const ok = sessionBrowserRef.current?.openByIndex(n) ?? false;
+                if (ok) appendTerm('cmd', `open ${n}`);
+                return ok;
+              }}
               onNewSessionCommand={() => {
+                appendTerm('cmd', 'new');
                 textareaRef.current?.focus();
                 return true;
               }}
-              onCommitted={() => sessionBrowserRef.current?.focus()}
+              onCommitted={(raw) => {
+                appendTerm('cmd', raw.trim());
+                sessionBrowserRef.current?.focus();
+              }}
+              onCommand={executeTerminalCommand}
             />
           </div>
           <span className="shrink-0 pt-1 text-[11px] text-neutral-600">
@@ -194,6 +260,9 @@ export function ChatPane({
         </div>
       )}
 
+      {!pane.sessionId && (
+        <TerminalLog lines={termLines} currentDirectory={pane.directory} />
+      )}
       {!pane.sessionId && (
         <SessionBrowser
           ref={sessionBrowserRef}
