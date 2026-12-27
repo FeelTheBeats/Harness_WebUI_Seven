@@ -460,7 +460,7 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
       role="region"
       aria-label={`Sessions in ${directory}`}
       onKeyDown={handleKeyDown}
-      className="space-y-1 bg-neutral-950 px-3 py-2 text-neutral-200 outline-none focus:ring-1 focus:ring-inset focus:ring-neutral-700"
+      className="max-h-[46%] space-y-1 overflow-y-auto bg-neutral-950 px-3 py-2 text-neutral-200 outline-none focus:ring-1 focus:ring-inset focus:ring-neutral-700"
     >
       <div className="flex items-center gap-2 px-1 pb-1">
         <span className="min-w-0 flex-1 truncate text-xs font-medium" title={directory}>

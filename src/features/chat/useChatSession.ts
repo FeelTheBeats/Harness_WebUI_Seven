@@ -295,8 +295,14 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
           sessionStore.setModel(targetID, modelRef);
         }
       }
+      // Server validates inbox ids with the `msg_` prefix (schema
+      // isStartingWith("msg_")) — a bare UUID is rejected with 400.
+      const messageId =
+        typeof crypto !== 'undefined' && 'randomUUID' in crypto
+          ? `msg_${crypto.randomUUID()}`
+          : `msg_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
       await promptSession(cfg, targetID, text, {
-        id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined,
+        id: messageId,
         delivery: 'steer',
       });
       setDraft('');

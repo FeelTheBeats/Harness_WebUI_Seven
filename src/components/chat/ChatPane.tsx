@@ -276,7 +276,7 @@ export function ChatPane({
 
   return (
     <div
-      className={`flex h-full w-full flex-col bg-neutral-950 ${isFocused ? 'ring-1 ring-inset ring-neutral-700' : ''}`}
+      className={`flex h-full w-full flex-col overflow-hidden bg-neutral-950 ${isFocused ? 'ring-1 ring-inset ring-neutral-700' : ''}`}
     >
       {/* Header */}
       <div className="space-y-1.5 border-b border-neutral-800 px-3 py-2">
