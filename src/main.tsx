@@ -1,4 +1,9 @@
 import './lib/polyfills'
+import { applyTheme, resolveInitialTheme } from './lib/theme'
+
+// Apply persisted/system theme before first paint (avoids a theme flash).
+applyTheme(resolveInitialTheme())
+
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'

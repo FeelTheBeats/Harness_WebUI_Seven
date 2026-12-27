@@ -18,6 +18,8 @@ interface ConnectionPanelProps {
   serverInfo: ServerInfo | null;
   error: DisplayError | null;
   autofillNote?: string | null;
+  themeMode?: 'dark' | 'light';
+  onToggleTheme?: () => void;
 }
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
@@ -37,6 +39,8 @@ export function ConnectionPanel({
   serverInfo,
   error,
   autofillNote,
+  themeMode,
+  onToggleTheme,
 }: ConnectionPanelProps) {
   const inputClass =
     'w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
@@ -73,6 +77,17 @@ export function ConnectionPanel({
           </a>
         )}
         <span className="flex-1" />
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title={themeMode === 'dark' ? 'Switch to light theme (Alt+L)' : 'Switch to dark theme (Alt+L)'}
+            aria-label={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="shrink-0 rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-900"
+          >
+            {themeMode === 'dark' ? '☀ Light' : '☾ Dark'}
+          </button>
+        )}
         {showNote && <span className="text-[11px] text-amber-400/90">{autofillNote}</span>}
         {error && (
           <span className="w-full text-xs text-red-400" title={error.hint ?? undefined}>

@@ -6,9 +6,11 @@ import { Dashboard } from './components/Dashboard';
 import { DirectoryProbe } from './components/DirectoryProbe';
 import { ProjectsPanel } from './components/ProjectsPanel';
 import { useServerConnection } from './hooks/useServerConnection';
+import { useTheme } from './hooks/useTheme';
 
 function App() {
   const connection = useServerConnection();
+  const theme = useTheme();
   const { activeConfig, status } = connection;
   const connected = status === 'connected' && activeConfig !== null;
 
@@ -33,6 +35,8 @@ function App() {
           serverInfo={connection.serverInfo}
           error={connection.error}
           autofillNote={connection.autofillNote}
+          themeMode={theme.mode}
+          onToggleTheme={theme.toggle}
         />
 
         {connected && activeConfig ? (
