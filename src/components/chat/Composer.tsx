@@ -8,6 +8,7 @@ interface ComposerProps {
   onDraftChange: (value: string) => void;
   onSend: () => void;
   onInterrupt: () => void;
+  onFocusDirectory?: () => void;
   busy: boolean;
   busyAction: boolean;
   agents: AgentInfo[];
@@ -27,6 +28,7 @@ export function Composer({
   onDraftChange,
   onSend,
   onInterrupt,
+  onFocusDirectory,
   busy,
   busyAction,
   agents,
@@ -43,7 +45,10 @@ export function Composer({
         value={draft}
         onChange={(e) => onDraftChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l' && onFocusDirectory) {
+            e.preventDefault();
+            onFocusDirectory();
+          } else if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             onSend();
           }
@@ -51,7 +56,7 @@ export function Composer({
         rows={3}
         placeholder={
           catalogLoaded
-            ? 'Message… (Enter to send, Shift+Enter for newline)'
+            ? 'Message… (Enter send · /cd <path> · Ctrl+L directory)'
             : 'Message… (catalogs loading for this directory)'
         }
         className="w-full resize-y rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-neutral-500 focus:outline-none"
@@ -65,11 +70,30 @@ export function Composer({
           title="Agent (applies to the next message)"
         >
           {agents.length === 0 && <option value="">agent…</option>}
-          {agents.map((agent) => (
-            <option key={agent.id} value={agent.id}>
-              {agent.name || agent.id}
-            </option>
-          ))}
+          {agentValue &&
+            !agents.some((a) => a.id === agentValue) && (
+              <option value={agentValue}>{agentValue}</option>
+            )}
+          {(() => {
+            const visible = agents.filter((a) => !a.hidden);
+            const primary = visible.filter((a) => a.mode === 'primary' || a.mode === 'all');
+            const subagents = visible.filter((a) => a.mode === 'subagent');
+            const opt = (a: AgentInfo) => (
+              <option key={a.id} value={a.id}>
+                {a.name || a.id}
+              </option>
+            );
+            return (
+              <>
+                {primary.length > 0 && (
+                  <optgroup label="Primary">{primary.map(opt)}</optgroup>
+                )}
+                {subagents.length > 0 && (
+                  <optgroup label="Subagent">{subagents.map(opt)}</optgroup>
+                )}
+              </>
+            );
+          })()}
         </select>
         <select
           className={selectClass}
@@ -79,14 +103,30 @@ export function Composer({
           title="Model (applies to the next message)"
         >
           {models.length === 0 && <option value="">model…</option>}
-          {models.map((model) => {
-            const key = `${model.providerID}/${model.modelID}`;
-            return (
-              <option key={key} value={key}>
-                {model.name || model.modelID}
-              </option>
-            );
-          })}
+          {modelValue &&
+            !models.some((m) => `${m.providerID}/${m.modelID}` === modelValue) && (
+              <option value={modelValue}>{modelValue}</option>
+            )}
+          {(() => {
+            const byProvider = new Map<string, ModelInfo[]>();
+            for (const model of models) {
+              const list = byProvider.get(model.providerID) ?? [];
+              list.push(model);
+              byProvider.set(model.providerID, list);
+            }
+            return [...byProvider.entries()].map(([providerID, list]) => (
+              <optgroup key={providerID} label={providerID}>
+                {list.map((model) => {
+                  const key = `${model.providerID}/${model.modelID}`;
+                  return (
+                    <option key={key} value={key}>
+                      {model.name || model.modelID}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            ));
+          })()}
         </select>
         <span className="flex-1" />
         {busy && (

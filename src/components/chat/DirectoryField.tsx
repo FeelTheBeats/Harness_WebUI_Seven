@@ -1,0 +1,198 @@
+// Keyboard-first directory control (cd semantics) with visual completions.
+// Type an absolute/relative path or a `cd ...` command; subdirectories of the
+// directory being typed complete in a dropdown (↑/↓ + Enter/Tab to accept,
+// Esc to revert). Parent (`..`), home (`~`) and recent project directories
+// are one-click chips. Committing a different directory detaches the pane's
+// session (handled by the layout store via onCommitDirectory).
+
+import { useEffect, useRef, useState } from 'react';
+
+import { listSubdirectoryNames } from '../../api/fs';
+import {
+  HOME_DIRECTORY,
+  directoryBaseName,
+  parentDirectory,
+  parseCdCommand,
+  resolveDirectoryInput,
+} from '../../lib/cdPath';
+import type { ServerConfig } from '../../lib/connection';
+
+interface DirectoryFieldProps {
+  cfg: ServerConfig;
+  directory: string;
+  previousDirectory: string | null;
+  recentDirectories?: string[];
+  onCommitDirectory: (directory: string) => void;
+  registerInput?: (element: HTMLInputElement | null) => void;
+}
+
+export function DirectoryField({
+  cfg,
+  directory,
+  previousDirectory,
+  recentDirectories = [],
+  onCommitDirectory,
+  registerInput,
+}: DirectoryFieldProps) {
+  const [text, setText] = useState(directory);
+  const [focused, setFocused] = useState(false);
+  const [completions, setCompletions] = useState<string[]>([]);
+  const [highlight, setHighlight] = useState(-1);
+  const [listDir, setListDir] = useState(directory);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Reflect external directory changes (e.g. /cd from the composer) when not editing.
+  useEffect(() => {
+    if (!focused) setText(directory);
+  }, [directory, focused]);
+
+  // Fetch completions for the directory portion of the current text.
+  useEffect(() => {
+    if (!focused) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const slash = trimmed.lastIndexOf('/');
+    const dirPart = slash >= 0 ? trimmed.slice(0, slash + 1) : '.';
+    const prefix = slash >= 0 ? trimmed.slice(slash + 1) : trimmed;
+    const targetDir = resolveDirectoryInput(dirPart, directory);
+    if (!targetDir) return;
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      listSubdirectoryNames(cfg, targetDir)
+        .then((names) => {
+          if (cancelled) return;
+          const filtered = prefix
+            ? names.filter((n) => n.toLowerCase().startsWith(prefix.toLowerCase()))
+            : names;
+          setListDir(targetDir);
+          setCompletions(filtered.slice(0, 8));
+          setHighlight(-1);
+        })
+        .catch(() => {
+          if (!cancelled) setCompletions([]);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [cfg, directory, focused, text]);
+
+  function commit(raw: string) {
+    const resolved =
+      parseCdCommand(raw, directory, previousDirectory) ??
+      resolveDirectoryInput(raw, directory);
+    if (!resolved) {
+      setText(directory);
+      return;
+    }
+    setText(resolved);
+    if (resolved !== directory) onCommitDirectory(resolved);
+  }
+
+  function acceptCompletion(name: string) {
+    const next = `${listDir === '/' ? '' : listDir}/${name}/`;
+    setText(next);
+    setHighlight(-1);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'ArrowDown' && completions.length > 0) {
+      e.preventDefault();
+      setHighlight((h) => (h + 1) % completions.length);
+    } else if (e.key === 'ArrowUp' && completions.length > 0) {
+      e.preventDefault();
+      setHighlight((h) => (h <= 0 ? completions.length - 1 : h - 1));
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      const pick = highlight >= 0 ? completions[highlight] : completions[0];
+      if (pick) acceptCompletion(pick);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const pick = highlight >= 0 ? completions[highlight] : undefined;
+      if (pick) acceptCompletion(pick);
+      else commit(text);
+    } else if (e.key === 'Escape') {
+      setText(directory);
+      setCompletions([]);
+      inputRef.current?.blur();
+    }
+  }
+
+  const parent = parentDirectory(directory);
+  const chips: Array<{ label: string; value: string; title: string }> = [
+    { label: '..', value: parent, title: parent },
+    { label: '~', value: HOME_DIRECTORY, title: HOME_DIRECTORY },
+    ...recentDirectories
+      .filter((d) => d !== directory)
+      .slice(0, 4)
+      .map((d) => ({ label: directoryBaseName(d), value: d, title: d })),
+  ];
+
+  return (
+    <div className="relative">
+      <input
+        ref={(el) => {
+          inputRef.current = el;
+          registerInput?.(el);
+        }}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          setCompletions([]);
+          commit(text);
+        }}
+        onKeyDown={onKeyDown}
+        spellCheck={false}
+        aria-label="Pane directory (type a path or cd command, ↑↓ to complete)"
+        title="Directory — type a path, relative path, or cd command. ↑/↓ complete, Enter accepts/commits, Esc reverts."
+        className="w-full truncate rounded border border-neutral-900 bg-neutral-900/50 px-2 py-1 font-mono text-[11px] text-neutral-300 focus:border-neutral-600 focus:outline-none"
+      />
+
+      {focused && completions.length > 0 && (
+        <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-44 overflow-y-auto rounded border border-neutral-700 bg-neutral-900 py-1 shadow-xl">
+          {completions.map((name, i) => (
+            <li key={name}>
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  acceptCompletion(name);
+                  inputRef.current?.focus();
+                }}
+                className={
+                  i === highlight
+                    ? 'block w-full truncate bg-neutral-800 px-2 py-1 text-left font-mono text-[11px] text-neutral-100'
+                    : 'block w-full truncate px-2 py-1 text-left font-mono text-[11px] text-neutral-400 hover:bg-neutral-800'
+                }
+              >
+                {name}/
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-1 flex flex-wrap gap-1">
+        {chips.map((chip) => (
+          <button
+            key={`${chip.label}:${chip.value}`}
+            type="button"
+            title={chip.title}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setText(chip.value);
+              if (chip.value !== directory) onCommitDirectory(chip.value);
+            }}
+            className="rounded border border-neutral-800 bg-neutral-900/70 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400 hover:border-neutral-600 hover:text-neutral-200"
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

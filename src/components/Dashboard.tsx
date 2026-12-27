@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { subscribeServerEvents } from '../api/events';
+import { listProjects } from '../api/server';
 import type { ServerConfig } from '../lib/connection';
 import {
   allLeaves,
@@ -25,6 +26,22 @@ export function Dashboard({ cfg }: DashboardProps) {
   const leaves = useMemo(() => allLeaves(layout.tree), [layout.tree]);
   const [focusedPaneId, setFocusedPaneId] = useState<string | null>(null);
   const [fullscreenPaneId, setFullscreenPaneId] = useState<string | null>(null);
+  const [recentDirectories, setRecentDirectories] = useState<string[]>([]);
+
+  // Recent project directories for DirectoryField chips (best-effort).
+  useEffect(() => {
+    let cancelled = false;
+    listProjects(cfg)
+      .then((projects) => {
+        if (!cancelled) {
+          setRecentDirectories([...new Set(projects.map((p) => p.canonical))]);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [cfg]);
 
   // Keep focus valid as panes open/close.
   useEffect(() => {
@@ -99,6 +116,7 @@ export function Dashboard({ cfg }: DashboardProps) {
         <ChatPane
           cfg={cfg}
           pane={leaf}
+          recentDirectories={recentDirectories}
           isFocused={focusedPaneId === leaf.id}
           isFullscreen={fullscreenPaneId === leaf.id}
           onSessionChange={handleSessionChange}
@@ -123,6 +141,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       handleDirectoryChange,
       handleSessionChange,
       layout,
+      recentDirectories,
     ],
   );
 

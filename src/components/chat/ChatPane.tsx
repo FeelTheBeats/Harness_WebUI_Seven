@@ -2,14 +2,16 @@
 // useChatSession. All cross-pane state lives in the stores, so panes never
 // share composer/permission/model state.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SessionInfo } from '@opencode/client/promise';
 
 import { describeError } from '../../api/errors';
 import { listSessions } from '../../api/sessions';
+import { parseCdCommand } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
 import type { PaneLeaf } from '../../store/paneLayoutStore';
 import { Composer } from './Composer';
+import { DirectoryField } from './DirectoryField';
 import { MessageList } from './MessageList';
 import { PermissionBar } from './PermissionBar';
 import { SessionDiffPanel } from './SessionDiffPanel';
@@ -18,6 +20,7 @@ import { useChatSession } from '../../features/chat/useChatSession';
 interface ChatPaneProps {
   cfg: ServerConfig;
   pane: PaneLeaf;
+  recentDirectories?: string[];
   isFocused: boolean;
   isFullscreen: boolean;
   onSessionChange: (paneId: string, sessionId: string | null) => void;
@@ -92,6 +95,7 @@ function SessionPicker({
 export function ChatPane({
   cfg,
   pane,
+  recentDirectories,
   isFocused,
   isFullscreen,
   onSessionChange,
@@ -108,27 +112,36 @@ export function ChatPane({
     onSessionChange,
   });
   const [showDiff, setShowDiff] = useState(false);
-  const [dirDraft, setDirDraft] = useState(pane.directory);
-  const [dirError, setDirError] = useState<string | null>(null);
   const [errorDismissed, setErrorDismissed] = useState(false);
+  const dirInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    setDirDraft(pane.directory);
-  }, [pane.directory]);
+  // Previous directory for `cd -` (render-phase adjustment pattern).
+  const [prevDir, setPrevDir] = useState<string | null>(null);
+  const [lastDir, setLastDir] = useState(pane.directory);
+  if (pane.directory !== lastDir) {
+    setPrevDir(lastDir);
+    setLastDir(pane.directory);
+  }
 
   useEffect(() => {
     setErrorDismissed(false);
   }, [chat.actionError]);
 
-  function commitDirectory() {
-    const next = dirDraft.trim().replace(/\/+$/, '') || '/';
-    if (next === pane.directory) return;
-    if (!next.startsWith('/')) {
-      setDirError('Directory must be an absolute path.');
+  function handleSend() {
+    const trimmed = chat.draft.trim();
+    const slashCmd = trimmed.startsWith('/') ? trimmed.slice(1) : trimmed;
+    const cdTarget = parseCdCommand(slashCmd, pane.directory, prevDir);
+    if (cdTarget) {
+      onDirectoryChange(pane.id, cdTarget);
+      chat.setDraft('');
       return;
     }
-    setDirError(null);
-    onDirectoryChange(pane.id, next);
+    void chat.send();
+  }
+
+  function focusDirectory() {
+    dirInputRef.current?.focus();
+    dirInputRef.current?.select();
   }
 
   const title = chat.meta?.title || (pane.sessionId ? pane.sessionId.slice(0, 18) : 'New session');
@@ -175,23 +188,23 @@ export function ChatPane({
             ✕
           </button>
         </div>
-        <div className="flex items-center gap-2">
-          <input
-            value={dirDraft}
-            onChange={(e) => setDirDraft(e.target.value)}
-            onBlur={commitDirectory}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') commitDirectory();
-            }}
-            spellCheck={false}
-            aria-label="Pane directory"
-            className="min-w-0 flex-1 truncate rounded border border-neutral-900 bg-neutral-900/50 px-2 py-1 font-mono text-[11px] text-neutral-400 focus:border-neutral-700 focus:outline-none"
-          />
-          <span className="shrink-0 text-[11px] text-neutral-600">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <DirectoryField
+              cfg={cfg}
+              directory={pane.directory}
+              previousDirectory={prevDir}
+              recentDirectories={recentDirectories}
+              onCommitDirectory={(dir) => onDirectoryChange(pane.id, dir)}
+              registerInput={(el) => {
+                dirInputRef.current = el;
+              }}
+            />
+          </div>
+          <span className="shrink-0 pt-1 text-[11px] text-neutral-600">
             {chat.meta?.status.type === 'retry' ? 'retry…' : chat.busy ? 'running' : pane.sessionId ? 'idle' : 'no session'}
           </span>
         </div>
-        {dirError && <p className="text-[11px] text-red-400">{dirError}</p>}
       </div>
 
       {chat.isDeleted && (
@@ -240,8 +253,9 @@ export function ChatPane({
       <Composer
         draft={chat.draft}
         onDraftChange={chat.setDraft}
-        onSend={() => void chat.send()}
+        onSend={handleSend}
         onInterrupt={() => void chat.interrupt()}
+        onFocusDirectory={focusDirectory}
         busy={chat.busy}
         busyAction={chat.busyAction}
         agents={chat.agents}

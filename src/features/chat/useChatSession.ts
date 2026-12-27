@@ -37,6 +37,9 @@ export interface UseChatSessionArgs {
   onSessionChange: (paneId: string, sessionId: string | null) => void;
 }
 
+const UNTOUCHED = '__untouched__';
+const NEW_SESSION_TOUCH = '__new_session__';
+
 function modelKey(model: { providerID: string; modelID: string }): string {
   return `${model.providerID}/${model.modelID}`;
 }
@@ -61,8 +64,10 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
   const [actionError, setActionError] = useState<DisplayError | null>(null);
   const [busyAction, setBusyAction] = useState(false);
 
-  const agentTouchedForRef = useRef<string | null>(null);
-  const modelTouchedForRef = useRef<string | null>(null);
+  // Sentinel distinct from any sessionId (including null for unbound panes):
+  // "user picked manually" must not collide with "no session yet".
+  const agentTouchedForRef = useRef<string>(UNTOUCHED);
+  const modelTouchedForRef = useRef<string>(UNTOUCHED);
 
   // ---- Draft (persisted per paneId so fullscreen/unmount cycles keep it)
   const draftKey = `seven.draft.${paneId}`;
@@ -175,15 +180,46 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     };
   }, [cfg, directory]);
 
-  // ----- Default selections (only when user hasn't picked for this session)
+  // ----- Ordinary initialization (no client-side preset direction):
+  // session's own agent/model > server defaults (config default_agent /
+  // model.default, retried while a cold catalog warms up) > built-in
+  // fallbacks (build primary agent / first model). A manual user pick
+  // (touched ref) is never overridden.
   useEffect(() => {
-    if (selectedAgent || agentTouchedForRef.current === sessionId) return;
-    const fallback = meta?.agent ?? agents.find((a) => a.id === 'build')?.id ?? agents[0]?.id;
-    if (fallback) setSelectedAgent(fallback);
-  }, [agents, meta?.agent, selectedAgent, sessionId]);
+    if (agentTouchedForRef.current === sessionId) return;
+    if (agents.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      let chosen: string | undefined = meta?.agent;
+      if (!chosen) {
+        try {
+          const entries = await getClient(cfg).config.get(locationParam(directory));
+          for (const entry of entries) {
+            if (entry.type === 'document' && entry.info.default_agent) {
+              chosen = entry.info.default_agent;
+            }
+          }
+        } catch {
+          // config unavailable — fall through to built-in defaults
+        }
+      }
+      if (!chosen || !agents.some((a) => a.id === chosen && !a.hidden)) {
+        chosen =
+          agents.find((a) => a.id === 'build' && !a.hidden)?.id ??
+          agents.find((a) => (a.mode === 'primary' || a.mode === 'all') && !a.hidden)?.id ??
+          agents[0].id;
+      }
+      if (!cancelled && agentTouchedForRef.current !== sessionId) {
+        setSelectedAgent(chosen);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [agents, cfg, directory, meta?.agent, sessionId]);
 
   useEffect(() => {
-    if (selectedModelKey || modelTouchedForRef.current === sessionId) return;
+    if (modelTouchedForRef.current === sessionId) return;
     if (meta?.model) {
       setSelectedModelKey(modelKey({ providerID: meta.model.providerID, modelID: meta.model.id }));
       return;
@@ -191,25 +227,32 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     if (models.length === 0) return;
     let cancelled = false;
     (async () => {
-      try {
-        const output = await getClient(cfg).model.default(locationParam(directory));
-        if (!cancelled && output.data) {
-          setSelectedModelKey(modelKey(output.data));
-          return;
+      for (let attempt = 0; attempt < 4 && !cancelled; attempt++) {
+        try {
+          const output = await getClient(cfg).model.default(locationParam(directory));
+          if (output.data) {
+            if (!cancelled && modelTouchedForRef.current !== sessionId) {
+              setSelectedModelKey(modelKey(output.data));
+            }
+            return;
+          }
+        } catch {
+          // cold catalog / transient — retry below
         }
-      } catch {
-        // fall through to first model
+        await new Promise((resolve) => setTimeout(resolve, 1200));
       }
-      if (!cancelled) setSelectedModelKey(modelKey(models[0]));
+      if (!cancelled && modelTouchedForRef.current !== sessionId) {
+        setSelectedModelKey(modelKey(models[0]));
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [cfg, directory, meta?.model, models, selectedModelKey, sessionId]);
+  }, [cfg, directory, meta?.model, models, sessionId]);
 
   const selectAgent = useCallback(
     (agentId: string) => {
-      agentTouchedForRef.current = sessionId;
+      agentTouchedForRef.current = sessionId ?? NEW_SESSION_TOUCH;
       setSelectedAgent(agentId);
     },
     [sessionId],
@@ -217,7 +260,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
 
   const selectModel = useCallback(
     (key: string) => {
-      modelTouchedForRef.current = sessionId;
+      modelTouchedForRef.current = sessionId ?? NEW_SESSION_TOUCH;
       setSelectedModelKey(key);
     },
     [sessionId],
