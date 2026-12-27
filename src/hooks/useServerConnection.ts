@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ServerInfo } from '@opencode/client/promise';
 
 import { describeError, type DisplayError } from '../api/errors';
-import { invalidateClient } from '../api/client';
+import { configFingerprint, invalidateClient } from '../api/client';
 import { testConnection } from '../api/server';
 import {
   clearServerConfig,
@@ -42,6 +42,7 @@ export interface ServerConnection {
   status: ConnectionStatus;
   serverInfo: ServerInfo | null;
   error: DisplayError | null;
+  autofillNote: string | null;
   connect: (cfg?: ServerConfig) => Promise<void>;
   disconnect: () => void;
 }
@@ -52,7 +53,8 @@ export function useServerConnection(): ServerConnection {
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
   const [error, setError] = useState<DisplayError | null>(null);
-  const autoTriedRef = useRef(false);
+  const autoConnectKeyRef = useRef<string | null>(null);
+  const [autofillNote, setAutofillNote] = useState<string | null>(null);
 
   const connect = useCallback(async (cfg?: ServerConfig) => {
     const target = cfg ?? draft;
@@ -90,22 +92,30 @@ export function useServerConnection(): ServerConnection {
     setDraft((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  // Auto-connect once on mount: persisted password wins; in dev mode the
-  // Vite plugin can supply the local service credentials (autofill).
-  // NOTE: no cancellation flag here — React StrictMode (dev) mounts, unmounts,
-  // and remounts effects; cancelling the async autofill on the simulated
-  // unmount would lose it forever (the once-guard blocks the remount retry).
+  // Auto-connect: persisted password wins; in dev mode the Vite plugin can
+  // supply local service credentials (autofill). Guarded by config
+  // fingerprint (not a boolean): StrictMode double-mount and HMR-preserved
+  // refs must not permanently block the attempt, and identical configs must
+  // not auto-connect twice. No cancellation flag (see git history).
   useEffect(() => {
-    if (autoTriedRef.current) return;
-    autoTriedRef.current = true;
+    const tryAutoConnect = (cfg: ServerConfig) => {
+      const key = configFingerprint(cfg);
+      if (autoConnectKeyRef.current === key) return;
+      autoConnectKeyRef.current = key;
+      void connect(cfg);
+    };
+
     const loaded = loadServerConfig();
     if (loaded.password) {
-      void connect(loaded);
+      tryAutoConnect(loaded);
       return;
     }
     if (!import.meta.env.DEV) return;
     try {
-      if (sessionStorage.getItem('seven.autofill.dismissed') === '1') return;
+      if (sessionStorage.getItem('seven.autofill.dismissed') === '1') {
+        setAutofillNote('Auto-fill dismissed for this tab (Disconnect was clicked).');
+        return;
+      }
     } catch {
       // sessionStorage unavailable — autofill proceeds.
     }
@@ -116,8 +126,11 @@ export function useServerConnection(): ServerConnection {
           username: discovered.username || 'opencode',
           password: discovered.password,
         };
+        setAutofillNote('Auto-filled from the local dev server.');
         setDraft(cfg);
-        void connect(cfg);
+        tryAutoConnect(cfg);
+      } else {
+        setAutofillNote('Local auto-fill unavailable — enter URL and password manually.');
       }
     });
   }, [connect]);
@@ -130,6 +143,7 @@ export function useServerConnection(): ServerConnection {
     status,
     serverInfo,
     error,
+    autofillNote,
     connect,
     disconnect,
   };

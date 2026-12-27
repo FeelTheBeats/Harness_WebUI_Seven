@@ -18,7 +18,7 @@ let generation = 0;
 let generationController = new AbortController();
 let cached: { fingerprint: string; client: OpenCodeClient } | null = null;
 
-function fingerprint(cfg: ServerConfig): string {
+export function configFingerprint(cfg: ServerConfig): string {
   // In-memory cache key only; a cheap non-crypto mix so we never need to
   // store the raw config string as a long-lived key.
   const raw = `${cfg.baseUrl}\n${cfg.username}\n${cfg.password}`;
@@ -91,7 +91,7 @@ export function createClient(cfg: ServerConfig): OpenCodeClient {
 
 /** Cached client for the current config; rebuilds when the config changes. */
 export function getClient(cfg: ServerConfig): OpenCodeClient {
-  const key = fingerprint(cfg);
+  const key = configFingerprint(cfg);
   if (!cached || cached.fingerprint !== key) {
     cached = { fingerprint: key, client: createClient(cfg) };
   }

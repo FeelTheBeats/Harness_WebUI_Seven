@@ -15,6 +15,7 @@ interface ConnectionPanelProps {
   status: ConnectionStatus;
   serverInfo: ServerInfo | null;
   error: DisplayError | null;
+  autofillNote?: string | null;
 }
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
@@ -32,6 +33,7 @@ export function ConnectionPanel({
   status,
   serverInfo,
   error,
+  autofillNote,
 }: ConnectionPanelProps) {
   const inputClass =
     'w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
@@ -91,6 +93,7 @@ export function ConnectionPanel({
         </label>
       </div>
 
+      {autofillNote && <p className="mt-3 text-[11px] text-neutral-500">{autofillNote}</p>}
       {error && (
         <div className="mt-3 rounded border border-red-900 bg-red-950/40 px-3 py-2 text-sm">
           <p className="text-red-300">{error.title}</p>

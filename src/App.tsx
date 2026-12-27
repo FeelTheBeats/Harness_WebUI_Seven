@@ -31,6 +31,7 @@ function App() {
           status={connection.status}
           serverInfo={connection.serverInfo}
           error={connection.error}
+          autofillNote={connection.autofillNote}
         />
 
         {connected && activeConfig ? (
