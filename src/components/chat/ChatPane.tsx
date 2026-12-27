@@ -42,6 +42,26 @@ export interface PaneActions {
 const headerButtonClass =
   'rounded border border-neutral-800 px-2 py-1 text-[11px] text-neutral-400 hover:bg-neutral-900 hover:text-neutral-200';
 
+/** `ls`-style column layout: fill down columns first, pad to a fixed width. */
+function formatLsColumns(names: string[]): string[] {
+  const MAX_SHOWN = 200;
+  const shown = names.slice(0, MAX_SHOWN);
+  const colWidth = Math.max(...shown.map((n) => n.length)) + 2;
+  const cols = Math.max(1, Math.min(shown.length, Math.floor(120 / colWidth)));
+  const rows = Math.ceil(shown.length / cols);
+  const lines: string[] = [];
+  for (let r = 0; r < rows; r++) {
+    const parts: string[] = [];
+    for (let c = 0; c < cols; c++) {
+      const idx = r + c * rows;
+      if (idx < shown.length) parts.push(shown[idx].padEnd(colWidth));
+    }
+    lines.push(parts.join('').trimEnd());
+  }
+  if (names.length > MAX_SHOWN) lines.push(`… ${names.length - MAX_SHOWN} more`);
+  return lines;
+}
+
 export function ChatPane({
   cfg,
   pane,
@@ -120,8 +140,12 @@ export function ChatPane({
         }
         void listDirectoryEntries(cfg, target)
           .then((entries) => {
-            if (entries.length === 0) appendTerm('out', '(empty)');
-            else for (const e of entries) appendTerm('out', e.isDirectory ? `${e.name}/` : e.name);
+            if (entries.length === 0) {
+              appendTerm('out', '(empty)');
+              return;
+            }
+            const names = entries.map((e) => (e.isDirectory ? `${e.name}/` : e.name));
+            for (const line of formatLsColumns(names)) appendTerm('out', line);
           })
           .catch((err) => appendTerm('err', describeError(err).title));
         return true;
