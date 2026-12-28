@@ -216,6 +216,27 @@ export function Dashboard({ cfg }: DashboardProps) {
     };
   }
 
+  // Re-grid panes when the window flips orientation (landscape <-> portrait).
+  useEffect(() => {
+    let landscape = window.innerWidth >= window.innerHeight;
+    let timer: number | undefined;
+    function onResize() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const now = window.innerWidth >= window.innerHeight;
+        if (now !== landscape) {
+          landscape = now;
+          paneLayoutStore.equalizePanes();
+        }
+      }, 200);
+    }
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.clearTimeout(timer);
+    };
+  }, []);
+
   // The one global SSE stream for this window. Reconnect -> re-pull every
   // tracked session (deltas lost while down are healed from message.list).
   useEffect(() => {

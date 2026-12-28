@@ -223,7 +223,59 @@ export function pruneToMaxPanes(node: PaneNode): PaneNode {
   for (const leaf of allLeaves(tree).slice(MAX_PANES)) {
     tree = closeLeaf(tree, leaf.id);
   }
-  return equalizePaneRatios(tree);
+  return arrangeGrid(tree, isLandscapeViewport());
+}
+
+function isLandscapeViewport(): boolean {
+  return typeof window === 'undefined' || window.innerWidth >= window.innerHeight;
+}
+
+function gridColumns(count: number, landscape: boolean): number {
+  if (count <= 1) return 1;
+  if (count === 2) return landscape ? 2 : 1;
+  if (count === 3) return landscape ? 3 : 2;
+  if (count === 4) return 2;
+  return landscape ? 3 : 2;
+}
+
+/**
+ * Rebuild the tree as an even grid over the leaves in traversal order:
+ * landscape (w>=h) packs 3/2 columns, portrait packs 2/1 — a flat
+ * vertical stack in a wide window (or vice versa) never happens.
+ */
+export function arrangeGrid(node: PaneNode, landscape: boolean): PaneNode {
+  const leaves = allLeaves(node);
+  if (leaves.length <= 1) return node;
+  const cols = gridColumns(leaves.length, landscape);
+  const rows: PaneLeaf[][] = [];
+  for (let i = 0; i < leaves.length; i += cols) {
+    rows.push(leaves.slice(i, i + cols));
+  }
+  const buildRow = (row: PaneLeaf[]): PaneNode => {
+    if (row.length === 1) return row[0];
+    const [first, ...rest] = row;
+    return {
+      type: 'split',
+      id: generateId(),
+      direction: 'horizontal',
+      ratio: 1 / row.length,
+      first,
+      second: buildRow(rest),
+    };
+  };
+  const buildRows = (list: PaneLeaf[][]): PaneNode => {
+    if (list.length === 1) return buildRow(list[0]);
+    const [first, ...rest] = list;
+    return {
+      type: 'split',
+      id: generateId(),
+      direction: 'vertical',
+      ratio: 1 / list.length,
+      first: buildRow(first),
+      second: buildRows(rest),
+    };
+  };
+  return buildRows(rows);
 }
 
 export function setSplitRatio(
@@ -415,18 +467,21 @@ export class PaneLayoutStore {
     newDirectory: string,
   ): { tree: PaneNode; newPaneId: string } {
     const result = splitLeaf(this.tree, paneId, direction, newDirectory);
-    this.setTree(result.tree);
-    return result;
+    if (!result.newPaneId) return result;
+    const next = arrangeGrid(result.tree, isLandscapeViewport());
+    this.setTree(next);
+    return { tree: next, newPaneId: result.newPaneId };
   }
 
   closeLeaf(paneId: string): PaneNode {
-    const next = equalizePaneRatios(closeLeaf(this.tree, paneId));
+    const next = arrangeGrid(closeLeaf(this.tree, paneId), isLandscapeViewport());
     this.setTree(next);
     return next;
   }
 
+  /** Rebuild as an even grid for the current viewport orientation. */
   equalizePanes(): PaneNode {
-    const next = equalizePaneRatios(this.tree);
+    const next = arrangeGrid(this.tree, isLandscapeViewport());
     this.setTree(next);
     return next;
   }
