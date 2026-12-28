@@ -6,6 +6,13 @@
   color-scheme: dark;
 }
 
+/* Lock the app to the viewport: panes scroll internally, page never grows. */
+html,
+body,
+#root {
+  height: 100%;
+}
+
 /*
  * Light theme via Tailwind v4 palette-variable remapping.
  * Utilities resolve var(--color-*) at runtime, so overriding the palette

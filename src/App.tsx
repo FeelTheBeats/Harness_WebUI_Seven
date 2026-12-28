@@ -18,8 +18,8 @@ function App() {
   const connected = status === 'connected' && activeConfig !== null;
 
   return (
-    <main className="app-bg flex min-h-screen flex-col text-neutral-100">
-      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 px-4 py-5">
+    <main className="app-bg flex h-screen flex-col overflow-hidden text-neutral-100">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-4 px-4 py-5">
         <header className="flex items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-neutral-100">{t('app.heading')}</h1>

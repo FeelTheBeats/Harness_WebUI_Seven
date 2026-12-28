@@ -425,9 +425,9 @@ export function Dashboard({ cfg }: DashboardProps) {
             › {t('sidebar.expand')}
           </button>
         )}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {mode === 'board' ? (
-            <div className="min-h-[480px] flex-1 overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950/50 p-4 shadow-2xl backdrop-blur">
+            <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950/50 p-4 shadow-2xl backdrop-blur">
               <BoardMode
                 cfg={cfg}
                 additionalDirectories={leaves.map((leaf) => leaf.directory)}
@@ -435,7 +435,7 @@ export function Dashboard({ cfg }: DashboardProps) {
               />
             </div>
           ) : (
-            <div className="min-h-[480px] flex-1 rounded-2xl border border-neutral-700 bg-neutral-950/60 shadow-2xl">
+            <div className="min-h-0 flex-1 rounded-2xl border border-neutral-700 bg-neutral-950/60 shadow-2xl">
               <SplitContainer
                 node={layout.tree}
                 renderLeaf={renderLeaf}
