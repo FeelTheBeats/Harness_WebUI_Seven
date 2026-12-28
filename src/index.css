@@ -133,8 +133,8 @@ select {
   transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease, color .15s ease;
 }
 
-/* 8. Message entrance animation */
-[data-msg-list] > * {
+/* 8. Message entrance animation (rows inside the centered column) */
+[data-msg-list] > div > * {
   animation: msg-in .22s ease both;
 }
 

@@ -251,7 +251,8 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
   }
 
   return (
-    <div ref={scrollRef} data-msg-list className="h-full space-y-4 overflow-y-auto px-4 py-4">
+    <div ref={scrollRef} data-msg-list className="h-full overflow-y-auto px-4 py-4">
+      <div className="mx-auto w-full max-w-4xl space-y-4">
       {messages.map((message) => (
         <MessageRow key={message.id} message={message} />
       ))}
@@ -278,6 +279,7 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
       {messages.length === 0 && !liveText && (
         <p className="pt-8 text-center text-sm text-neutral-600">{t('messages.noMessages')}</p>
       )}
+      </div>
     </div>
   );
 }
