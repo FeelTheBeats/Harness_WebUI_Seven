@@ -87,6 +87,18 @@ export async function deleteSession(
 }
 
 /**
+ * POST /api/session/:sessionID/fork — create a new session carrying this
+ * session's conversation (the context-limit escape hatch: continue in a
+ * fresh session built on the existing content). SDK unwraps `{data}`.
+ */
+export async function forkSession(
+  cfg: ServerConfig,
+  sessionID: string,
+): Promise<SessionInfo> {
+  return getClient(cfg).session.fork({ sessionID });
+}
+
+/**
  * POST /api/session/:sessionID/prompt — `text` is required in
  * SessionPromptInput. The SDK unwraps `{data: SessionInboxUser}`, so this
  * returns a bare SessionInboxUser.

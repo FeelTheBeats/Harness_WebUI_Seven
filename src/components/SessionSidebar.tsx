@@ -12,6 +12,7 @@ import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
 import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
+import { sessionBookmarks, useSessionBookmark } from '../store/sessionBookmarks';
 import { useBusySessionIds, useSessionMeta } from '../store/sessionStore';
 
 export interface SessionSidebarProps {
@@ -45,43 +46,121 @@ function SidebarCard({
 }) {
   const { t, language } = useLanguage();
   const meta = useSessionMeta(session.id);
+  const bookmark = useSessionBookmark(session.id);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
   const title = session.title?.trim() ? session.title : String(session.id).slice(0, 18);
   const directory = session.location?.directory ?? '';
   const updated = sessionTimestamp(session) || undefined;
   const agentModel = [session.agent, session.model?.id].filter(Boolean).join(' · ');
-  const metaRow = [directory ? directoryBaseName(directory) : '', updated ? formatRelativeTime(updated, language) : '', agentModel]
-    .filter(Boolean)
-    .join(' · ');
   const dotClass = isRunning
     ? 'bg-emerald-400 animate-pulse'
     : meta?.status.type === 'busy' || meta?.status.type === 'retry'
       ? 'bg-amber-400 animate-pulse'
       : 'bg-neutral-600';
+  const status =
+    isRunning || meta?.status.type === 'busy'
+      ? { label: t('sidebar.statusRunning'), className: 'text-emerald-400' }
+      : meta?.status.type === 'retry'
+        ? { label: t('sidebar.statusRetry'), className: 'text-amber-400' }
+        : { label: t('sidebar.statusIdle'), className: 'text-neutral-500' };
+  const segments: Array<{ text: string; className?: string }> = [];
+  if (directory) segments.push({ text: directoryBaseName(directory) });
+  if (updated) segments.push({ text: formatRelativeTime(updated, language) });
+  segments.push({ text: status.label, className: status.className });
+  if (agentModel) segments.push({ text: agentModel });
+
+  function startEditNote() {
+    setDraft(bookmark.note ?? '');
+    setEditing(true);
+  }
+  function saveNote() {
+    sessionBookmarks.setNote(session.id, draft);
+    setEditing(false);
+  }
 
   return (
-    <button
-      type="button"
+    <div
       data-testid="sidebar-card"
-      onClick={() => onOpen(session)}
-      className="w-full rounded-lg border border-neutral-800 bg-neutral-900/40 px-2.5 py-2 text-left transition-colors hover:border-neutral-600 hover:bg-neutral-800/70"
+      className="relative rounded-lg border border-neutral-800 bg-neutral-900/40 transition-colors hover:border-neutral-600 hover:bg-neutral-800/70"
     >
-      <span className="flex items-center gap-1.5">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
-        <span className="min-w-0 flex-1 truncate text-xs font-medium text-neutral-100" title={title}>
-          {title}
+      <button
+        type="button"
+        onClick={() => onOpen(session)}
+        className="block w-full px-2.5 py-2 pr-9 text-left"
+      >
+        <span className="flex items-center gap-1.5">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-neutral-100" title={title}>
+            {title}
+          </span>
+          {isOpen && (
+            <span className="shrink-0 rounded border border-emerald-700 px-1 text-[10px] leading-tight text-emerald-300">
+              {t('sidebar.openBadge')}
+            </span>
+          )}
         </span>
-        {isOpen && (
-          <span className="shrink-0 rounded border border-emerald-700 px-1 text-[10px] leading-tight text-emerald-300">
-            {t('sidebar.openBadge')}
+        <span className="mt-0.5 block truncate pl-3.5 text-[11px] text-neutral-500" title={directory}>
+          {segments.map((seg, i) => (
+            <span key={i} className={seg.className}>
+              {i > 0 ? ' · ' : ''}
+              {seg.text}
+            </span>
+          ))}
+        </span>
+        {bookmark.note && !editing && (
+          <span className="mt-0.5 block truncate pl-3.5 text-[11px] italic text-amber-300/90" title={bookmark.note}>
+            {t('board.notePrefix', { note: bookmark.note })}
           </span>
         )}
-      </span>
-      {metaRow && (
-        <span className="mt-0.5 block truncate pl-3.5 text-[11px] text-neutral-500" title={directory}>
-          {metaRow}
-        </span>
+      </button>
+
+      {!editing && (
+        <button
+          type="button"
+          data-testid="sidebar-note-btn"
+          aria-label={t('browser.editNote')}
+          title={t('browser.editNote')}
+          onClick={startEditNote}
+          className="absolute right-2 bottom-2 rounded px-1 text-xs leading-none text-neutral-500 hover:text-amber-300"
+        >
+          ✎
+        </button>
       )}
-    </button>
+
+      {editing && (
+        <div className="flex items-center gap-1.5 border-t border-neutral-800 p-2">
+          <input
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') saveNote();
+              else if (e.key === 'Escape') setEditing(false);
+            }}
+            placeholder={t('board.notePlaceholder')}
+            aria-label={t('browser.noteAria')}
+            data-testid="sidebar-note-input"
+            className="min-w-0 flex-1 truncate rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-100 focus:border-amber-600 focus:outline-none"
+          />
+          <button
+            type="button"
+            data-testid="sidebar-note-save"
+            onClick={saveNote}
+            className="shrink-0 rounded bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-900 hover:bg-white"
+          >
+            {t('common.save')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing(false)}
+            className="shrink-0 rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-900"
+          >
+            {t('common.cancel')}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

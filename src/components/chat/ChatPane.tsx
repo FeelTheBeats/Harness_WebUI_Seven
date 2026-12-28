@@ -5,10 +5,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { describeError } from '../../api/errors';
+import { forkSession } from '../../api/sessions';
 import { listDirectoryEntries, listSubdirectoryNames } from '../../api/fs';
 import { parseCdCommand, parentDirectory, resolveDirectoryInput } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
 import type { PaneLeaf } from '../../store/paneLayoutStore';
+import { sessionStore } from '../../store/sessionStore';
 import { Composer } from './Composer';
 import { MessageList } from './MessageList';
 import { PermissionBar } from './PermissionBar';
@@ -98,6 +100,7 @@ export function ChatPane({
   });
   const [showDiff, setShowDiff] = useState(false);
   const [errorDismissed, setErrorDismissed] = useState(false);
+  const [forking, setForking] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sessionBrowserRef = useRef<SessionBrowserHandle | null>(null);
   // Latest executeTerminalCommand for the directory-bar delegation
@@ -230,6 +233,35 @@ export function ChatPane({
     })();
   }, [chat.actionError, pane.directory, cfg, onDirectoryChange, pane.id, t]);
 
+  function handleReply(assistantText: string) {
+    const quoted = assistantText
+      .split('\n')
+      .map((line) => `> ${line}`)
+      .join('\n');
+    const block = `${quoted}\n\n`;
+    chat.setDraft(chat.draft.trim() ? `${block}${chat.draft}` : block);
+    textareaRef.current?.focus();
+  }
+
+  async function handleFork() {
+    if (!pane.sessionId || forking) return;
+    setForking(true);
+    try {
+      const forked = await forkSession(cfg, pane.sessionId);
+      sessionStore.setInfo(forked);
+      onSessionChange(pane.id, forked.id);
+      appendTerm(
+        'out',
+        t('pane.forked', { title: forked.title?.trim() ? forked.title : forked.id.slice(0, 18) }),
+      );
+      textareaRef.current?.focus();
+    } catch (err) {
+      appendTerm('err', describeError(err).title);
+    } finally {
+      setForking(false);
+    }
+  }
+
   function handleSend() {
     const trimmed = chat.draft.trim();
     const slashCmd = trimmed.startsWith('/') ? trimmed.slice(1) : trimmed;
@@ -307,9 +339,20 @@ export function ChatPane({
             {t('pane.diff')}
           </button>
           {pane.sessionId && (
-            <button type="button" className={headerButtonClass} onClick={chat.detachSession}>
-              {t('pane.new')}
-            </button>
+            <>
+              <button
+                type="button"
+                className={headerButtonClass}
+                onClick={() => void handleFork()}
+                disabled={forking}
+                title={t('pane.forkTitle')}
+              >
+                {t('pane.fork')}
+              </button>
+              <button type="button" className={headerButtonClass} onClick={chat.detachSession}>
+                {t('pane.new')}
+              </button>
+            </>
           )}
           <button type="button" className={headerButtonClass} onClick={() => onSplit(pane.id, 'horizontal')} title={t('dashboard.splitRight')}>
             ⧉→
@@ -376,6 +419,7 @@ export function ChatPane({
           liveReasoning={chat.view.liveReasoning || undefined}
           hasSession={pane.sessionId !== null}
           isBusy={chat.busy}
+          onReply={handleReply}
         />
       </div>
 

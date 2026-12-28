@@ -17,6 +17,8 @@ interface MessageListProps {
   liveReasoning?: string;
   hasSession: boolean;
   isBusy?: boolean;
+  /** Quote an assistant message into the composer draft. */
+  onReply?: (text: string) => void;
 }
 
 function formatTime(ms: number, language: Language): string {
@@ -104,15 +106,68 @@ function ReasoningBlock({ text }: { text: string }) {
   );
 }
 
-function AssistantMessage({ message }: { message: SessionMessageAssistant }) {
-  const { language } = useLanguage();
+function AssistantMessage({
+  message,
+  onReply,
+}: {
+  message: SessionMessageAssistant;
+  onReply?: (text: string) => void;
+}) {
+  const { t, language } = useLanguage();
+  const [copied, setCopied] = useState(false);
+  const plainText = message.content
+    .flatMap((item) => (item.type === 'text' ? [item.text] : []))
+    .join('\n\n')
+    .trim();
+
+  async function handleCopy() {
+    if (!plainText) return;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(plainText);
+      ok = true;
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = plainText;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    }
+  }
+
+  const actionButtonClass =
+    'shrink-0 rounded border border-neutral-800 bg-neutral-950/60 px-1.5 py-0.5 text-[10px] text-neutral-400 opacity-70 transition-opacity hover:text-neutral-100 hover:opacity-100 focus-visible:opacity-100';
+
   return (
-    <div className="space-y-2">
-      <p className="text-[11px] text-neutral-600">
-        {message.agent} · {message.model.providerID}/{message.model.id}
-        {message.time.completed ? ` · ${formatTime(message.time.completed, language)}` : ''}
-        {message.finish ? ` · ${message.finish}` : ''}
-      </p>
+    <div className="group rounded-2xl rounded-bl-md border border-neutral-800 bg-neutral-900/50 px-4 py-3 shadow-sm">
+      <div className="mb-2 flex items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-[10px] text-neutral-500" title={message.finish ?? undefined}>
+          {message.agent} · {message.model.providerID}/{message.model.id}
+          {message.time.completed ? ` · ${formatTime(message.time.completed, language)}` : ''}
+        </p>
+        {plainText && onReply && (
+          <button type="button" onClick={() => onReply(plainText)} className={actionButtonClass}>
+            {t('messages.reply')}
+          </button>
+        )}
+        {plainText && (
+          <button type="button" onClick={() => void handleCopy()} className={actionButtonClass} aria-label={t('messages.copy')}>
+            {copied ? t('messages.copied') : t('messages.copy')}
+          </button>
+        )}
+      </div>
+      <div className="space-y-2">
       {message.content.map((item, i) => {
         if (item.type === 'text') {
           return (
@@ -134,17 +189,24 @@ function AssistantMessage({ message }: { message: SessionMessageAssistant }) {
         return <ToolCard key={i} item={item} />;
       })}
       {message.error && <p className="text-sm text-red-400">{message.error.message}</p>}
+      </div>
     </div>
   );
 }
 
-function MessageRow({ message }: { message: SessionMessageInfo }) {
+function MessageRow({
+  message,
+  onReply,
+}: {
+  message: SessionMessageInfo;
+  onReply?: (text: string) => void;
+}) {
   const { t } = useLanguage();
   switch (message.type) {
     case 'user':
       return (
         <div className="flex justify-end">
-          <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-gradient-to-br from-neutral-800 to-neutral-900 px-3 py-2 shadow-md">
+          <div className="max-w-[85%] rounded-2xl rounded-br-md bg-gradient-to-br from-neutral-800 to-neutral-900 px-3.5 py-2.5 shadow-md">
             <div className="whitespace-pre-wrap break-words text-sm text-neutral-100">
               {message.text}
             </div>
@@ -157,7 +219,7 @@ function MessageRow({ message }: { message: SessionMessageInfo }) {
         </div>
       );
     case 'assistant':
-      return <AssistantMessage message={message} />;
+      return <AssistantMessage message={message} onReply={onReply} />;
     case 'system':
     case 'synthetic':
       return (
@@ -233,7 +295,7 @@ function MessageRow({ message }: { message: SessionMessageInfo }) {
 
 const MESSAGE_PAGE_SIZE = 50;
 
-export function MessageList({ messages, liveText, liveReasoning, hasSession, isBusy }: MessageListProps) {
+export function MessageList({ messages, liveText, liveReasoning, hasSession, isBusy, onReply }: MessageListProps) {
   const { t } = useLanguage();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -279,7 +341,7 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
         </div>
       )}
       {visibleMessages.map((message) => (
-        <MessageRow key={message.id} message={message} />
+        <MessageRow key={message.id} message={message} onReply={onReply} />
       ))}
       {isBusy && !liveText && !liveReasoning && (
         <div data-testid="msg-waiting" className="flex items-center gap-2 text-xs text-neutral-500">
