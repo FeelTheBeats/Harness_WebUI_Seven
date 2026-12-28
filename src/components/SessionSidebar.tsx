@@ -1,8 +1,8 @@
-// Left quick-open bar: Live tab = sessions with a running execution
-// (session.active, polled; the server emits no session.status events),
-// History tab = all root sessions across pane + project directories,
-// newest first. Clicking a card activates the session in the focused
-// pane (geek view) via the Dashboard's enterSession.
+// Left quick-open bar: Live tab = recently launched/live sessions —
+// running now, currently open in a pane (stays while open, even when
+// idle), or active within the last 24h. History tab = all root sessions
+// across pane + project directories, newest first. Clicking a card
+// activates the session in the focused pane via enterSession.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SessionInfo } from '@opencode/client/promise';
 
@@ -29,15 +29,17 @@ export interface SessionSidebarProps {
 type Tab = 'live' | 'history';
 
 const ACTIVE_POLL_MS = 5_000;
+/** "Recently launched" window for the Live tab (in addition to running/open). */
+const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 function SidebarCard({
   session,
-  isLive,
+  isRunning,
   isOpen,
   onOpen,
 }: {
   session: SessionInfo;
-  isLive: boolean;
+  isRunning: boolean;
   isOpen: boolean;
   onOpen: (session: SessionInfo) => void;
 }) {
@@ -50,7 +52,7 @@ function SidebarCard({
   const metaRow = [directory ? directoryBaseName(directory) : '', updated ? formatRelativeTime(updated, language) : '', agentModel]
     .filter(Boolean)
     .join(' · ');
-  const dotClass = isLive
+  const dotClass = isRunning
     ? 'bg-emerald-400 animate-pulse'
     : meta?.status.type === 'busy' || meta?.status.type === 'retry'
       ? 'bg-amber-400 animate-pulse'
@@ -210,14 +212,26 @@ export function SessionSidebar({
 
   const historyList = useMemo(() => sessions.filter(matchesQuery), [sessions, matchesQuery]);
 
-  const liveList = useMemo(() => {
-    const fromHistory = sessions.filter((s) => activeSet.has(s.id));
+  // Live membership: running now, open in a pane (kept while open, even
+  // when idle), or launched/active within the recent window.
+  const liveAll = useMemo(() => {
+    const cutoff = Date.now() - RECENT_WINDOW_MS;
+    const isLive = (s: SessionInfo) =>
+      activeSet.has(s.id) || (openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff;
+    const fromHistory = sessions.filter(isLive);
     const known = new Set(fromHistory.map((s) => s.id));
-    const extras = Object.values(extraSessions).filter((s) => activeSet.has(s.id) && !known.has(s.id));
-    return [...fromHistory, ...extras]
-      .sort((a, b) => sessionTimestamp(b) - sessionTimestamp(a))
-      .filter(matchesQuery);
-  }, [sessions, extraSessions, activeSet, matchesQuery]);
+    const extras = Object.values(extraSessions).filter((s) => isLive(s) && !known.has(s.id));
+    return [...fromHistory, ...extras].sort((a, b) => sessionTimestamp(b) - sessionTimestamp(a));
+  }, [sessions, extraSessions, activeSet, openSessionIds]);
+
+  const liveList = useMemo(() => liveAll.filter(matchesQuery), [liveAll, matchesQuery]);
+
+  // Pane-bound sessions from directories outside the aggregated list
+  // still belong in Live — pull their info like running ones.
+  useEffect(() => {
+    if (!openSessionIds) return;
+    for (const id of openSessionIds) void ensureExtraSession(id);
+  }, [openSessionIds, ensureExtraSession]);
 
   const visible = tab === 'live' ? liveList : historyList;
   const emptyText = query.trim()
@@ -299,7 +313,7 @@ export function SessionSidebar({
           aria-label={t('sidebar.title')}
           className="flex rounded-full border border-neutral-700/70 bg-neutral-900/70 p-0.5 shadow-inner"
         >
-          {tabButton('live', activeSet.size > 0 ? `${t('sidebar.tabLive')} (${activeSet.size})` : t('sidebar.tabLive'))}
+          {tabButton('live', liveAll.length > 0 ? `${t('sidebar.tabLive')} (${liveAll.length})` : t('sidebar.tabLive'))}
           {tabButton('history', t('sidebar.tabHistory'))}
         </div>
       </div>
@@ -319,7 +333,7 @@ export function SessionSidebar({
             <SidebarCard
               key={session.id}
               session={session}
-              isLive={activeSet.has(session.id)}
+              isRunning={activeSet.has(session.id)}
               isOpen={openSessionIds?.has(session.id) ?? false}
               onOpen={onOpenSession}
             />
