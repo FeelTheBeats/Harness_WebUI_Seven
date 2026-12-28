@@ -22,7 +22,10 @@ export interface PaneSplit {
 
 export type PaneNode = PaneLeaf | PaneSplit;
 
-const DEFAULT_DIRECTORY = '/root';
+const DEFAULT_DIRECTORY = '/root/Lab';
+// Panes persisted under the old default sit at '/root' unbound; migrate
+// only those untouched leaves (bound sessions keep their directory).
+const LEGACY_DEFAULT_DIRECTORY = '/root';
 const STORAGE_KEY = 'seven.panes.v1';
 const MIN_RATIO = 0.15;
 const MAX_RATIO = 0.85;
@@ -303,11 +306,25 @@ function getStorage(): Storage | null {
   }
 }
 
+function migrateLegacyDefaultDirectory(node: PaneNode): PaneNode {
+  if (node.type === 'leaf') {
+    return node.directory === LEGACY_DEFAULT_DIRECTORY && node.sessionId === null
+      ? { ...node, directory: DEFAULT_DIRECTORY }
+      : node;
+  }
+  const first = migrateLegacyDefaultDirectory(node.first);
+  const second = migrateLegacyDefaultDirectory(node.second);
+  return first === node.first && second === node.second
+    ? node
+    : { ...node, first, second };
+}
+
 function loadPersistedTree(): PaneNode | null {
   try {
     const raw = getStorage()?.getItem(STORAGE_KEY);
     if (!raw) return null;
-    return deserializeTree(raw);
+    const tree = deserializeTree(raw);
+    return tree ? migrateLegacyDefaultDirectory(tree) : null;
   } catch {
     return null;
   }
