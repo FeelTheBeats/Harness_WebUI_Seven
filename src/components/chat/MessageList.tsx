@@ -10,6 +10,14 @@ import type {
 
 import type { Language } from '../../lib/i18n';
 import { useLanguage, type LanguageContextValue } from '../../lib/LanguageContext';
+import { usePreferences, type MessageColumnWidth } from '../../lib/preferences';
+
+const COLUMN_WIDTH_CLASS: Record<MessageColumnWidth, string> = {
+  '3xl': 'max-w-3xl',
+  '4xl': 'max-w-4xl',
+  '5xl': 'max-w-5xl',
+  full: 'max-w-none',
+};
 
 interface MessageListProps {
   messages: SessionMessageInfo[];
@@ -87,7 +95,8 @@ function ToolCard({ item }: { item: Extract<SessionMessageAssistant['content'][n
 
 function ReasoningBlock({ text }: { text: string }) {
   const { t } = useLanguage();
-  const [open, setOpen] = useState(false);
+  const prefs = usePreferences();
+  const [open, setOpen] = useState(prefs.expandReasoning);
   return (
     <div className="text-xs text-neutral-500">
       <button
@@ -293,28 +302,56 @@ function MessageRow({
   }
 }
 
-const MESSAGE_PAGE_SIZE = 50;
-
 export function MessageList({ messages, liveText, liveReasoning, hasSession, isBusy, onReply }: MessageListProps) {
   const { t } = useLanguage();
+  const prefs = usePreferences();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const [showJump, setShowJump] = useState(false);
 
   // Cap the rendered history: only the latest page is shown by default,
   // earlier messages load on demand via the button at the top.
-  const [visibleCount, setVisibleCount] = useState(MESSAGE_PAGE_SIZE);
+  const pageSize = prefs.messagePageSize;
+  const [visibleCount, setVisibleCount] = useState(pageSize);
   const firstMessageId = messages[0]?.id;
   const [prevFirstMessageId, setPrevFirstMessageId] = useState(firstMessageId);
   if (firstMessageId !== prevFirstMessageId) {
     setPrevFirstMessageId(firstMessageId);
-    setVisibleCount(MESSAGE_PAGE_SIZE);
+    setVisibleCount(pageSize);
   }
+  useEffect(() => {
+    setVisibleCount(pageSize);
+  }, [pageSize]);
   const hiddenCount = Math.max(0, messages.length - visibleCount);
   const visibleMessages = hiddenCount > 0 ? messages.slice(-visibleCount) : messages;
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, liveText?.length, liveReasoning?.length]);
+    if (!el) return;
+    const lastIsUser = messages[messages.length - 1]?.type === 'user';
+    if (prefs.followStreaming || nearBottomRef.current || lastIsUser) {
+      el.scrollTop = el.scrollHeight;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length, liveText?.length, liveReasoning?.length, prefs.followStreaming]);
+
+  function handleScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+    nearBottomRef.current = remaining < 150;
+    setShowJump((prev) => {
+      const far = remaining > 250;
+      return prev === far ? prev : far;
+    });
+  }
+
+  function jumpToLatest() {
+    const el = scrollRef.current;
+    if (!el) return;
+    nearBottomRef.current = true;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }
 
   if (!hasSession) {
     return (
@@ -327,13 +364,14 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
   }
 
   return (
-    <div ref={scrollRef} data-msg-list className="h-full overflow-y-auto px-4 py-4">
-      <div className="mx-auto w-full max-w-4xl space-y-4">
+    <div className="relative h-full">
+    <div ref={scrollRef} data-msg-list onScroll={handleScroll} className="h-full overflow-y-auto px-4 py-4">
+      <div className={`mx-auto w-full ${COLUMN_WIDTH_CLASS[prefs.messageColumnWidth]} space-y-4`}>
       {hiddenCount > 0 && (
         <div className="flex justify-center">
           <button
             type="button"
-            onClick={() => setVisibleCount((c) => c + MESSAGE_PAGE_SIZE)}
+            onClick={() => setVisibleCount((c) => c + pageSize)}
             className="rounded-full border border-neutral-700 bg-neutral-900/70 px-3 py-1 text-[11px] text-neutral-300 hover:bg-neutral-800 hover:text-neutral-100"
           >
             {t('messages.showEarlier', { count: hiddenCount })}
@@ -367,6 +405,17 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
         <p className="pt-8 text-center text-sm text-neutral-600">{t('messages.noMessages')}</p>
       )}
       </div>
+    </div>
+    {showJump && (
+      <button
+        type="button"
+        data-testid="msg-jump-latest"
+        onClick={jumpToLatest}
+        className="absolute right-4 bottom-4 z-10 rounded-full border border-neutral-600 bg-neutral-900 px-3 py-1.5 text-[11px] text-neutral-200 shadow-lg hover:bg-neutral-800"
+      >
+        ↓ {t('messages.jumpToLatest')}
+      </button>
+    )}
     </div>
   );
 }

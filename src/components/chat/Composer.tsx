@@ -4,6 +4,7 @@
 import type { AgentInfo, ModelInfo } from '@opencode/client/promise';
 
 import { useLanguage } from '../../lib/LanguageContext';
+import { usePreferences } from '../../lib/preferences';
 
 interface ComposerProps {
   draft: string;
@@ -44,6 +45,7 @@ export function Composer({
   catalogLoaded,
 }: ComposerProps) {
   const { t } = useLanguage();
+  const prefs = usePreferences();
   return (
     <div className="border-t border-neutral-700 px-3 py-3">
       <textarea
@@ -55,14 +57,19 @@ export function Composer({
             e.preventDefault();
             onFocusDirectory();
           } else if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            onSend();
+            const shouldSend = prefs.enterToSend || e.ctrlKey || e.metaKey;
+            if (shouldSend) {
+              e.preventDefault();
+              onSend();
+            }
           }
         }}
         rows={3}
         placeholder={
           catalogLoaded
-            ? t('composer.placeholderReady')
+            ? prefs.enterToSend
+              ? t('composer.placeholderReady')
+              : t('composer.placeholderCtrlEnter')
             : t('composer.placeholderLoading')
         }
         className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner placeholder:text-neutral-600 focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] focus:outline-none"

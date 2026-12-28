@@ -8,14 +8,18 @@ import { listProjects } from '../api/server';
 import type { ServerConfig } from '../lib/connection';
 import {
   allLeaves,
+  paneLayoutStore,
   usePaneLayout,
   type PaneLeaf,
 } from '../store/paneLayoutStore';
+import { translateStored } from '../lib/i18n';
 import { useLanguage } from '../lib/LanguageContext';
+import { getPreferences } from '../lib/preferences';
 import { applyServerEvent } from '../store/eventRouter';
 import { messageStore } from '../store/messageStore';
+import { sessionStore } from '../store/sessionStore';
 import { useTerminalLines } from '../store/terminalStore';
-import type { SessionInfo } from '@opencode/client/promise';
+import type { OpenCodeEvent, SessionInfo } from '@opencode/client/promise';
 
 import { BoardMode } from './BoardMode';
 import { SessionSidebar } from './SessionSidebar';
@@ -186,14 +190,43 @@ export function Dashboard({ cfg }: DashboardProps) {
     }
   }, [fullscreenPaneId, leaves]);
 
+  // Browser notification when a pane-bound session finishes, while the
+  // tab is backgrounded (opt-in via Settings › General). Reads live
+  // preference/store state at fire time, so the SSE closure never stales.
+  function maybeNotifyComplete(event: OpenCodeEvent) {
+    if (!getPreferences().notifyOnComplete) return;
+    const type = event.type as string;
+    if (type !== 'session.execution.succeeded' && type !== 'session.execution.failed') return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (!document.hidden && document.hasFocus()) return;
+    const sessionID = (event as { data?: { sessionID?: string } }).data?.sessionID;
+    if (!sessionID) return;
+    const bound = allLeaves(paneLayoutStore.getSnapshot()).some((leaf) => leaf.sessionId === sessionID);
+    if (!bound) return;
+    const title = sessionStore.getMeta(sessionID)?.title?.trim() || sessionID.slice(0, 18);
+    const notification = new Notification(title, {
+      body: translateStored(
+        type === 'session.execution.succeeded' ? 'notify.finishedBody' : 'notify.failedBody',
+      ),
+    });
+    notification.onclick = () => {
+      window.focus();
+      notification.close();
+    };
+  }
+
   // The one global SSE stream for this window. Reconnect -> re-pull every
   // tracked session (deltas lost while down are healed from message.list).
   useEffect(() => {
     const subscription = subscribeServerEvents(cfg, {
-      onEvent: applyServerEvent,
+      onEvent: (event) => {
+        applyServerEvent(event);
+        maybeNotifyComplete(event);
+      },
       onReconnect: () => messageStore.requestSyncForAllTracked(),
     });
     return () => subscription.close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cfg]);
 
   const splitFocused = useCallback(

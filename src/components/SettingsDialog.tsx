@@ -7,6 +7,7 @@ import type { DisplayError } from '../api/errors';
 import type { AutofillNote, ConnectionStatus } from '../hooks/useServerConnection';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
+import { updatePreferences, usePreferences, type MessageColumnWidth } from '../lib/preferences';
 import { DirectoryProbe } from './DirectoryProbe';
 import { LanguageToggle } from './LanguageToggle';
 import { ProjectsPanel } from './ProjectsPanel';
@@ -25,6 +26,36 @@ interface SettingsDialogProps {
   diagConfig: ServerConfig | null;
 }
 
+function ToggleRow({
+  label,
+  checked,
+  onChange,
+  testId,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  testId: string;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="flex-1 text-xs text-neutral-300">{label}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        data-testid={testId}
+        onClick={() => onChange(!checked)}
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-emerald-600' : 'bg-neutral-700'}`}
+      >
+        <span
+          className={`absolute top-0.5 h-4 w-4 rounded-full bg-neutral-100 transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`}
+        />
+      </button>
+    </div>
+  );
+}
+
 export function SettingsDialog({
   onClose,
   draft,
@@ -39,6 +70,7 @@ export function SettingsDialog({
   diagConfig,
 }: SettingsDialogProps) {
   const { t } = useLanguage();
+  const prefs = usePreferences();
   // Diagnostics stay folded away by default; the choice persists locally.
   const [diagOpen, setDiagOpen] = useState<boolean>(() => {
     try {
@@ -60,6 +92,22 @@ export function SettingsDialog({
   }, [onClose]);
 
   const sectionTitle = 'mb-3 text-sm font-semibold text-neutral-200';
+  const segmentedButton = (active: boolean) =>
+    active
+      ? 'rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-semibold text-neutral-900 shadow'
+      : 'rounded-full px-2.5 py-1 text-[11px] font-medium text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100';
+  const segmentedGroup = 'flex shrink-0 rounded-full border border-neutral-700/70 bg-neutral-900/70 p-0.5 shadow-inner';
+
+  function handleNotifyToggle(next: boolean) {
+    updatePreferences({ notifyOnComplete: next });
+    if (next && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        void Promise.resolve(Notification.requestPermission()).catch(() => undefined);
+      } catch {
+        // Older engines without the promise form — permission prompt is best-effort.
+      }
+    }
+  }
   const themeButton = (active: boolean) =>
     active
       ? 'rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold text-neutral-900 shadow'
@@ -203,6 +251,77 @@ export function SettingsDialog({
               </div>
               <span className="w-14 shrink-0 text-xs text-neutral-400">{t('settings.language')}</span>
               <LanguageToggle />
+            </div>
+          </section>
+
+          <section>
+            <h3 className={sectionTitle}>{t('settings.general')}</h3>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="w-36 shrink-0 text-xs text-neutral-400">{t('settings.pageSize')}</span>
+                <div className={segmentedGroup}>
+                  {[25, 50, 100, 200].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      data-testid={`settings-pagesize-${n}`}
+                      aria-pressed={prefs.messagePageSize === n}
+                      onClick={() => updatePreferences({ messagePageSize: n })}
+                      className={segmentedButton(prefs.messagePageSize === n)}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="w-36 shrink-0 text-xs text-neutral-400">{t('settings.columnWidth')}</span>
+                <div className={segmentedGroup}>
+                  {(
+                    [
+                      ['3xl', t('settings.colNarrow')],
+                      ['4xl', t('settings.colStandard')],
+                      ['5xl', t('settings.colWide')],
+                      ['full', t('settings.colFull')],
+                    ] as Array<[MessageColumnWidth, string]>
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      data-testid={`settings-col-${value}`}
+                      aria-pressed={prefs.messageColumnWidth === value}
+                      onClick={() => updatePreferences({ messageColumnWidth: value })}
+                      className={segmentedButton(prefs.messageColumnWidth === value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <ToggleRow
+                label={t('settings.enterToSend')}
+                checked={prefs.enterToSend}
+                onChange={(next) => updatePreferences({ enterToSend: next })}
+                testId="settings-pref-enter"
+              />
+              <ToggleRow
+                label={t('settings.followStreaming')}
+                checked={prefs.followStreaming}
+                onChange={(next) => updatePreferences({ followStreaming: next })}
+                testId="settings-pref-follow"
+              />
+              <ToggleRow
+                label={t('settings.expandReasoning')}
+                checked={prefs.expandReasoning}
+                onChange={(next) => updatePreferences({ expandReasoning: next })}
+                testId="settings-pref-reasoning"
+              />
+              <ToggleRow
+                label={t('settings.notifyComplete')}
+                checked={prefs.notifyOnComplete}
+                onChange={handleNotifyToggle}
+                testId="settings-pref-notify"
+              />
             </div>
           </section>
 
