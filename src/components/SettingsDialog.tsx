@@ -1,7 +1,7 @@
 // Settings modal: manual connection form, appearance (theme/language),
 // and Phase 1 diagnostics. Opened from the header gear button; the slim
 // manual-connection bar no longer occupies page flow.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { DisplayError } from '../api/errors';
 import type { AutofillNote, ConnectionStatus } from '../hooks/useServerConnection';
@@ -39,6 +39,14 @@ export function SettingsDialog({
   diagConfig,
 }: SettingsDialogProps) {
   const { t } = useLanguage();
+  // Diagnostics stay folded away by default; the choice persists locally.
+  const [diagOpen, setDiagOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('seven.settings.diagnostics.v1') === 'open';
+    } catch {
+      return false;
+    }
+  });
   const inputClass =
     'w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
   const showNote = autofillNote === 'unavailable';
@@ -200,11 +208,28 @@ export function SettingsDialog({
 
           {diagConfig && (
             <section>
-              <h3 className={sectionTitle}>{t('settings.diagnostics')}</h3>
-              <div className="space-y-4">
-                <ProjectsPanel config={diagConfig} />
-                <DirectoryProbe config={diagConfig} />
-              </div>
+              <details
+                open={diagOpen}
+                onToggle={(e) => {
+                  const open = (e.currentTarget as HTMLDetailsElement).open;
+                  setDiagOpen(open);
+                  try {
+                    localStorage.setItem('seven.settings.diagnostics.v1', open ? 'open' : 'closed');
+                  } catch {
+                    // storage unavailable — fold state just won't persist
+                  }
+                }}
+              >
+                <summary className={`${sectionTitle} cursor-pointer hover:text-neutral-100`}>
+                  {t('settings.diagnostics')}
+                </summary>
+                {diagOpen && (
+                  <div className="mt-3 space-y-4">
+                    <ProjectsPanel config={diagConfig} />
+                    <DirectoryProbe config={diagConfig} />
+                  </div>
+                )}
+              </details>
             </section>
           )}
         </div>
