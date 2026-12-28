@@ -14,6 +14,7 @@ import {
 import { useLanguage } from '../lib/LanguageContext';
 import { applyServerEvent } from '../store/eventRouter';
 import { messageStore } from '../store/messageStore';
+import { useTerminalLines } from '../store/terminalStore';
 import type { SessionInfo } from '@opencode/client/promise';
 
 import { BoardMode } from './BoardMode';
@@ -103,6 +104,7 @@ export function Dashboard({ cfg }: DashboardProps) {
     }
   }, [leaves]);
   const focusedPrevDir = focusedLeaf ? (prevDirByPane[focusedLeaf.id] ?? null) : null;
+  const focusedTerminalLines = useTerminalLines(focusedLeaf?.id ?? null);
 
   const registerActions = useCallback((paneId: string, actions: PaneActions | null) => {
     if (actions) paneActionsRef.current.set(paneId, actions);
@@ -397,6 +399,7 @@ export function Dashboard({ cfg }: DashboardProps) {
               onCommand={(raw) => focusedActions()?.runTerminalCommand(raw) ?? false}
               onCommandError={(msg) => focusedActions()?.logCommandError(msg)}
               onCreateSessionHere={() => focusedActions()?.createSessionHere()}
+              terminalLines={focusedTerminalLines}
             />
           </div>
         </div>

@@ -14,7 +14,7 @@ import { MessageList } from './MessageList';
 import { PermissionBar } from './PermissionBar';
 import { SessionBrowser, type SessionBrowserHandle } from './SessionBrowser';
 import { SessionDiffPanel } from './SessionDiffPanel';
-import { TerminalLog, type TerminalLine } from './TerminalLog';
+import { terminalStore, type TerminalLine } from '../../store/terminalStore';
 import { useChatSession } from '../../features/chat/useChatSession';
 import { translateStored } from '../../lib/i18n';
 import { useLanguage } from '../../lib/LanguageContext';
@@ -117,12 +117,10 @@ export function ChatPane({
     setErrorDismissed(false);
   }, [chat.actionError]);
 
-  // ---- Terminal output log (empty-pane browsing: ls/pwd/clear/help + cd echo)
-  const [termLines, setTermLines] = useState<TerminalLine[]>([]);
-  const termLineIdRef = useRef(0);
+  // ---- Terminal output log: stored per pane, rendered only in the
+  // directory bar's focus popup (no permanent terminal area in the pane).
   const appendTerm = (kind: TerminalLine['kind'], text: string) => {
-    const id = ++termLineIdRef.current;
-    setTermLines((prev) => [...prev.slice(-199), { id, kind, text }]);
+    terminalStore.append(pane.id, kind, text);
   };
 
   function executeTerminalCommand(raw: string): boolean {
@@ -186,7 +184,7 @@ export function ChatPane({
         return true;
       }
       case 'clear':
-        setTermLines([]);
+        terminalStore.clear(pane.id);
         return true;
       case 'help':
         appendTerm('cmd', trimmed);
@@ -358,9 +356,6 @@ export function ChatPane({
         </div>
       )}
 
-      {/* Terminal output is always available (ls/pwd work in bound panes too);
-          it renders nothing while the log is empty. */}
-      <TerminalLog lines={termLines} currentDirectory={pane.directory} />
       {!pane.sessionId && (
         <SessionBrowser
           ref={sessionBrowserRef}

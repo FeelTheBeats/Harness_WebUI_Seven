@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react'
 
-export interface TerminalLine { id: number; kind: 'cmd' | 'out' | 'err'; text: string }
+import type { TerminalLine } from '../../store/terminalStore'
 
-export function TerminalLog({ lines, currentDirectory }: { lines: TerminalLine[]; currentDirectory: string }) {
+export type { TerminalLine }
+
+export function TerminalLog({ lines, currentDirectory, bare }: { lines: TerminalLine[]; currentDirectory: string; bare?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   void currentDirectory
 
@@ -17,7 +19,7 @@ export function TerminalLog({ lines, currentDirectory }: { lines: TerminalLine[]
     <div
       ref={ref}
       data-testid="terminal-log"
-      className="max-h-40 overflow-y-auto border-t border-neutral-700 px-3 py-1.5 font-mono text-[11px] leading-relaxed space-y-0.5"
+      className={`max-h-40 overflow-y-auto px-3 py-1.5 font-mono text-[11px] leading-relaxed space-y-0.5 ${bare ? '' : 'border-t border-neutral-700'}`}
     >
       {lines.map((line) => {
         if (line.kind === 'cmd') {

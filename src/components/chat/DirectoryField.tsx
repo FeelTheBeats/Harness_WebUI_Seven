@@ -18,6 +18,8 @@ import {
 } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
 import { useLanguage } from '../../lib/LanguageContext';
+import type { TerminalLine } from '../../store/terminalStore';
+import { TerminalLog } from './TerminalLog';
 
 interface DirectoryFieldProps {
   cfg: ServerConfig;
@@ -44,6 +46,8 @@ interface DirectoryFieldProps {
   onNewSessionCommand?: () => boolean;
   /** Ctrl+Enter in the prompt: create a session in the current directory now. */
   onCreateSessionHere?: () => void;
+  /** Focused pane's terminal lines, shown in the popup while the prompt is focused. */
+  terminalLines?: TerminalLine[];
 }
 
 export function DirectoryField({
@@ -62,11 +66,29 @@ export function DirectoryField({
   onCreateSessionHere,
   onCommand,
   onCommandError,
+  terminalLines,
 }: DirectoryFieldProps) {
   const { t } = useLanguage();
   // Terminal-like: the prompt starts empty; the current directory shows in
   // the prompt prefix and via the `pwd` command, not as pre-filled text.
   const [text, setText] = useState('');
+  const [focused, setFocused] = useState(false);
+
+  // Track focus with native listeners (not React synthetic onFocus/onBlur):
+  // programmatic focus() from the Dashboard autofocus must expand the
+  // prompt just like a real click does.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const onFocus = () => setFocused(true);
+    const onBlur = () => setFocused(false);
+    el.addEventListener('focus', onFocus);
+    el.addEventListener('blur', onBlur);
+    return () => {
+      el.removeEventListener('focus', onFocus);
+      el.removeEventListener('blur', onBlur);
+    };
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
   const sessionNavRef = useRef(false);
   const [commitError, setCommitError] = useState<string | null>(null);
@@ -248,7 +270,12 @@ export function DirectoryField({
 
   return (
     <div className="relative">
-      <div className="flex items-center gap-1.5 rounded-xl border border-neutral-700 bg-neutral-900/70 px-2 shadow-inner transition-all focus-within:border-emerald-600 focus-within:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]">
+      <div
+        onClick={() => {
+          if (document.activeElement !== inputRef.current) inputRef.current?.focus();
+        }}
+        className="flex cursor-text items-center gap-1.5 rounded-xl border border-neutral-700 bg-neutral-900/70 px-2 shadow-inner transition-all focus-within:border-emerald-600 focus-within:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
+      >
         <span
           aria-hidden="true"
           title={directory}
@@ -272,7 +299,7 @@ export function DirectoryField({
           placeholder={t('dir.placeholder')}
           aria-label={t('dir.ariaLabel')}
           title={t('dir.title')}
-          className="min-w-0 flex-1 truncate bg-transparent py-1 font-mono text-[11px] text-neutral-200 focus:outline-none"
+          className={`${focused ? 'min-w-0 flex-1' : 'w-0 min-w-0 flex-none'} truncate bg-transparent py-1 font-mono text-[11px] text-neutral-200 focus:outline-none`}
         />
         <div className="flex max-w-[42%] shrink-0 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {chips.map((chip) => (
@@ -281,7 +308,8 @@ export function DirectoryField({
               type="button"
               title={chip.title}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
+              onClick={(e) => {
+                e.stopPropagation();
                 setText('');
                 if (chip.value !== directory) onCommitDirectory(chip.value);
               }}
@@ -296,6 +324,11 @@ export function DirectoryField({
         <p role="alert" className="mt-1 text-[11px] text-red-400">
           {commitError}
         </p>
+      )}
+      {focused && terminalLines && terminalLines.length > 0 && (
+        <div className="absolute inset-x-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-neutral-700 bg-neutral-950 shadow-2xl">
+          <TerminalLog lines={terminalLines} currentDirectory={directory} bare />
+        </div>
       )}
 
     </div>
