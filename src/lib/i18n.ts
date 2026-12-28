@@ -33,7 +33,6 @@ const en = {
     'Multiple independent OpenCode sessions, side by side — each pane owns its directory, model, agent, and approvals.',
   'app.connectPrompt':
     'Connect a server above — then panes appear here, one independent session each.',
-  'app.diagnosticsSummary': 'Phase 1 diagnostics (projects + directory catalog probe)',
 
   // connection panel
   'connection.statusDisconnected': 'Not connected',
@@ -63,6 +62,15 @@ const en = {
     '). Localhost origins are allowed by default — no',
   'connection.helpD':
     'needed. In dev mode the local service URL + password are auto-filled on open.',
+
+  // settings dialog
+  'settings.title': 'Settings',
+  'settings.connection': 'Connection',
+  'settings.appearance': 'Appearance',
+  'settings.theme': 'Theme',
+  'settings.language': 'Language',
+  'settings.diagnostics': 'Diagnostics',
+  'settings.close': 'Close',
 
   // dashboard chrome
   'dashboard.modeAria': 'Dashboard mode',
@@ -287,7 +295,6 @@ const cn: Record<TranslationKey, string> = {
   'app.tagline':
     '多个独立的 OpenCode 会话并排运行——每个窗格都有自己的目录、模型、智能体与审批。',
   'app.connectPrompt': '在上方连接服务器——窗格将出现在这里，每个窗格对应一个独立会话。',
-  'app.diagnosticsSummary': '阶段 1 诊断（项目列表 + 目录探测）',
 
   'connection.statusDisconnected': '未连接',
   'connection.statusConnecting': '连接中…',
@@ -313,6 +320,14 @@ const cn: Record<TranslationKey, string> = {
   'connection.helpB': '或使用共享后台服务（',
   'connection.helpC': '）。本地来源默认允许，无需',
   'connection.helpD': '。开发模式下，打开页面会自动填入本地服务 URL 和密码。',
+
+  'settings.title': '设置',
+  'settings.connection': '连接',
+  'settings.appearance': '外观',
+  'settings.theme': '主题',
+  'settings.language': '语言',
+  'settings.diagnostics': '诊断',
+  'settings.close': '关闭',
 
   'dashboard.modeAria': '看板模式选择',
   'dashboard.geek': '极客模式',

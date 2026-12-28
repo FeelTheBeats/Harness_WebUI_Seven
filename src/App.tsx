@@ -1,12 +1,13 @@
 // Composition root: connection hook + dashboard. Phase 1 diagnostic panels
 // remain available in a collapsed section for regression checks.
 
-import { ConnectionPanel, ConnectionStatusPill } from './components/ConnectionPanel';
+import { useState } from 'react';
+
+import { ConnectionStatusPill } from './components/ConnectionPanel';
 import { Dashboard } from './components/Dashboard';
 import { LanguageToggle } from './components/LanguageToggle';
+import { SettingsDialog } from './components/SettingsDialog';
 import { useLanguage } from './lib/LanguageContext';
-import { DirectoryProbe } from './components/DirectoryProbe';
-import { ProjectsPanel } from './components/ProjectsPanel';
 import { useServerConnection } from './hooks/useServerConnection';
 import { useTheme } from './hooks/useTheme';
 
@@ -14,6 +15,7 @@ function App() {
   const { t } = useLanguage();
   const connection = useServerConnection();
   const theme = useTheme();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const { activeConfig, status } = connection;
   const connected = status === 'connected' && activeConfig !== null;
 
@@ -36,6 +38,16 @@ function App() {
             />
             <button
               type="button"
+              data-testid="settings-open"
+              onClick={() => setSettingsOpen(true)}
+              title={t('settings.title')}
+              aria-label={t('settings.title')}
+              className="shrink-0 rounded-full border border-neutral-700 bg-neutral-900/70 px-2.5 py-1.5 text-[11px] text-neutral-300 shadow-sm hover:bg-neutral-800"
+            >
+              ⚙ {t('settings.title')}
+            </button>
+            <button
+              type="button"
               onClick={theme.toggle}
               title={theme.mode === 'dark' ? t('connection.switchToLightTitle') : t('connection.switchToDarkTitle')}
               aria-label={theme.mode === 'dark' ? t('connection.switchToLight') : t('connection.switchToDark')}
@@ -47,16 +59,6 @@ function App() {
           </div>
         </header>
 
-        <ConnectionPanel
-          draft={connection.draft}
-          onDraftChange={connection.updateDraft}
-          onConnect={() => void connection.connect()}
-          onDisconnect={connection.disconnect}
-          status={connection.status}
-          error={connection.error}
-          autofillNote={connection.autofillNote}
-        />
-
         {connected && activeConfig ? (
           <Dashboard cfg={activeConfig} />
         ) : (
@@ -65,16 +67,20 @@ function App() {
           </p>
         )}
 
-        {connected && activeConfig && (
-          <details className="rounded-lg border border-neutral-700 bg-neutral-950 p-4">
-            <summary className="cursor-pointer text-xs text-neutral-500">
-              {t('app.diagnosticsSummary')}
-            </summary>
-            <div className="mt-3 space-y-4">
-              <ProjectsPanel config={activeConfig} />
-              <DirectoryProbe config={activeConfig} />
-            </div>
-          </details>
+        {settingsOpen && (
+          <SettingsDialog
+            onClose={() => setSettingsOpen(false)}
+            draft={connection.draft}
+            onDraftChange={connection.updateDraft}
+            onConnect={() => void connection.connect()}
+            onDisconnect={connection.disconnect}
+            status={connection.status}
+            error={connection.error}
+            autofillNote={connection.autofillNote}
+            themeMode={theme.mode}
+            onToggleTheme={theme.toggle}
+            diagConfig={connected ? activeConfig : null}
+          />
         )}
       </div>
     </main>

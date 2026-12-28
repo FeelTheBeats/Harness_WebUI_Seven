@@ -1,24 +1,10 @@
-// Connection UI, split in two: ConnectionStatusPill is the compact
-// header pill (dot + status + version + URL); ConnectionPanel below it
-// is a slim bar holding errors/notes and the manual form (collapsed by
-// default; dev auto-fill covers the common case).
-
+// Header connection status pill. The manual connection form lives in
+// SettingsDialog (gear button in the header); this pill is the compact
+// always-visible status summary.
 import type { ServerInfo } from '@opencode/client/promise';
 
-import type { DisplayError } from '../api/errors';
-import type { AutofillNote, ConnectionStatus } from '../hooks/useServerConnection';
-import type { ServerConfig } from '../lib/connection';
+import type { ConnectionStatus } from '../hooks/useServerConnection';
 import { useLanguage } from '../lib/LanguageContext';
-
-interface ConnectionPanelProps {
-  draft: ServerConfig;
-  onDraftChange: (patch: Partial<ServerConfig>) => void;
-  onConnect: () => void;
-  onDisconnect: () => void;
-  status: ConnectionStatus;
-  error: DisplayError | null;
-  autofillNote?: AutofillNote;
-}
 
 export function ConnectionStatusPill({
   status,
@@ -71,101 +57,5 @@ export function ConnectionStatusPill({
         </a>
       )}
     </div>
-  );
-}
-
-export function ConnectionPanel({
-  draft,
-  onDraftChange,
-  onConnect,
-  onDisconnect,
-  status,
-  error,
-  autofillNote,
-}: ConnectionPanelProps) {
-  const { t } = useLanguage();
-  const inputClass =
-    'w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
-  const showNote = autofillNote === 'unavailable';
-
-  return (
-    <section className="rounded-xl border border-neutral-700 bg-neutral-950/60 px-3 py-1.5 shadow-sm">
-      {(showNote || error) && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1">
-          {showNote && <span className="text-[11px] text-amber-400/90">{t('connection.autofillUnavailable')}</span>}
-          {error && (
-            <span className="text-xs text-red-400" title={error.hint ?? undefined}>
-              {error.title}
-              {error.hint ? <span className="text-red-400/70"> — {error.hint}</span> : null}
-            </span>
-          )}
-        </div>
-      )}
-
-      <details className="group">
-        <summary className="cursor-pointer text-[11px] text-neutral-500 hover:text-neutral-300">
-          {t('connection.manualSettings')}
-        </summary>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label className="block sm:col-span-2">
-            <span className="mb-1 block text-xs text-neutral-400">
-              {t('connection.baseUrl')} <span className="text-neutral-600">{t('connection.baseUrlHint')}</span>
-            </span>
-            <input
-              className={inputClass}
-              value={draft.baseUrl}
-              onChange={(e) => onDraftChange({ baseUrl: e.target.value })}
-              placeholder="http://127.0.0.1:19474"
-              spellCheck={false}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs text-neutral-400">{t('connection.username')}</span>
-            <input
-              className={inputClass}
-              value={draft.username}
-              onChange={(e) => onDraftChange({ username: e.target.value })}
-              spellCheck={false}
-            />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-xs text-neutral-400">
-              {t('connection.password')} <span className="text-neutral-600">{t('connection.passwordHint')}</span>
-            </span>
-            <input
-              className={inputClass}
-              type="password"
-              autoComplete="current-password"
-              value={draft.password}
-              onChange={(e) => onDraftChange({ password: e.target.value })}
-              placeholder="OPENCODE_PASSWORD"
-            />
-          </label>
-        </div>
-
-        <div className="mt-3 flex gap-2">
-          <button
-            type="button"
-            onClick={onConnect}
-            disabled={status === 'connecting'}
-            className="rounded bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-900 hover:bg-white disabled:opacity-50"
-          >
-            {status === 'connecting' ? t('connection.statusConnecting') : t('connection.saveTest')}
-          </button>
-          <button
-            type="button"
-            onClick={onDisconnect}
-            className="rounded border border-neutral-700 px-4 py-2 text-sm text-neutral-300 hover:bg-neutral-900"
-          >
-            {t('connection.disconnectClear')}
-          </button>
-        </div>
-
-        <p className="mt-3 text-xs leading-relaxed text-neutral-500">
-          {t('connection.helpA')} <code className="text-neutral-300">opencode serve --port 4096</code> {t('connection.helpB')}
-          <code className="text-neutral-300">opencode service status</code>{t('connection.helpC')} <code className="text-neutral-300">--cors</code> {t('connection.helpD')}
-        </p>
-      </details>
-    </section>
   );
 }
