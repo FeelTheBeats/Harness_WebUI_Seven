@@ -413,6 +413,14 @@ export function Dashboard({ cfg }: DashboardProps) {
             >
               {t('dashboard.swapSessions')}
             </button>
+            <button
+              type="button"
+              className={`${toolButton} disabled:opacity-40`}
+              disabled={leaves.length < 2}
+              onClick={() => layout.equalizePanes()}
+            >
+              {t('dashboard.equalize')}
+            </button>
             {fullscreenPaneId && (
               <button type="button" className={toolButton} onClick={() => setFullscreenPaneId(null)}>
                 {t('dashboard.exitFullscreen')}
@@ -470,9 +478,12 @@ export function Dashboard({ cfg }: DashboardProps) {
             type="button"
             data-testid="sidebar-expand"
             onClick={() => setSidebarOpen(true)}
-            className="shrink-0 self-start rounded-full border border-neutral-700 bg-neutral-900/70 px-3 py-1.5 text-xs text-neutral-300 shadow-sm hover:bg-neutral-800 hover:text-neutral-100"
+            title={t('sidebar.expand')}
+            aria-label={t('sidebar.expand')}
+            className="flex w-7 shrink-0 flex-col items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-900/70 py-3 text-neutral-300 shadow-sm hover:bg-neutral-800 hover:text-neutral-100"
           >
-            › {t('sidebar.expand')}
+            <span aria-hidden="true">›</span>
+            <span className="text-[11px] tracking-widest [writing-mode:vertical-rl]">{t('sidebar.expand')}</span>
           </button>
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">

@@ -97,6 +97,7 @@ const en = {
   'dashboard.splitRight': 'Split right',
   'dashboard.splitDown': 'Split down',
   'dashboard.swapSessions': 'Swap sessions',
+  'dashboard.equalize': 'Equalize',
   'dashboard.swapTitle': 'Swap the sessions of the first two panes',
   'dashboard.exitFullscreen': 'Exit fullscreen',
 
@@ -369,6 +370,7 @@ const cn: Record<TranslationKey, string> = {
   'dashboard.splitRight': '向右分屏',
   'dashboard.splitDown': '向下分屏',
   'dashboard.swapSessions': '交换会话',
+  'dashboard.equalize': '均分',
   'dashboard.swapTitle': '交换前两个窗格的会话',
   'dashboard.exitFullscreen': '退出全屏',
 

@@ -153,7 +153,24 @@ export function splitLeaf(
 ): { tree: PaneNode; newPaneId: string } {
   if (leafCount(node) >= MAX_PANES) return { tree: node, newPaneId: '' };
   const result = splitLeafRecursive(node, paneId, direction, newDirectory);
-  return { tree: result.node, newPaneId: result.newPaneId ?? '' };
+  if (result.newPaneId === null) return { tree: result.node, newPaneId: '' };
+  return { tree: equalizePaneRatios(result.node), newPaneId: result.newPaneId };
+}
+
+/**
+ * Rebalance every split ratio by subtree leaf counts so all panes get
+ * equal area (3×2 grid etc.) instead of accumulating nested-split drift.
+ */
+export function equalizePaneRatios(node: PaneNode): PaneNode {
+  if (node.type === 'leaf') return node;
+  const firstCount = leafCount(node.first);
+  const secondCount = leafCount(node.second);
+  return {
+    ...node,
+    ratio: firstCount / (firstCount + secondCount),
+    first: equalizePaneRatios(node.first),
+    second: equalizePaneRatios(node.second),
+  };
 }
 
 export function closeLeaf(node: PaneNode, paneId: string): PaneNode {
@@ -206,7 +223,7 @@ export function pruneToMaxPanes(node: PaneNode): PaneNode {
   for (const leaf of allLeaves(tree).slice(MAX_PANES)) {
     tree = closeLeaf(tree, leaf.id);
   }
-  return tree;
+  return equalizePaneRatios(tree);
 }
 
 export function setSplitRatio(
@@ -403,7 +420,13 @@ export class PaneLayoutStore {
   }
 
   closeLeaf(paneId: string): PaneNode {
-    const next = closeLeaf(this.tree, paneId);
+    const next = equalizePaneRatios(closeLeaf(this.tree, paneId));
+    this.setTree(next);
+    return next;
+  }
+
+  equalizePanes(): PaneNode {
+    const next = equalizePaneRatios(this.tree);
     this.setTree(next);
     return next;
   }
@@ -455,6 +478,7 @@ export function usePaneLayout(): {
   setLeafDirectory: (paneId: string, directory: string) => PaneNode;
   setSplitRatio: (splitId: string, ratio: number) => PaneNode;
   swapLeafSessions: (paneAId: string, paneBId: string) => PaneNode;
+  equalizePanes: () => PaneNode;
 } {
   const tree = useSyncExternalStore(
     paneLayoutStore.subscribe,
@@ -475,5 +499,6 @@ export function usePaneLayout(): {
       paneLayoutStore.setSplitRatio(splitId, ratio),
     swapLeafSessions: (paneAId, paneBId) =>
       paneLayoutStore.swapLeafSessions(paneAId, paneBId),
+    equalizePanes: () => paneLayoutStore.equalizePanes(),
   };
 }
