@@ -1,6 +1,7 @@
-// Compact connection status bar. Normal view shows only status + server URL;
-// the manual form lives in a collapsed section (dev auto-fill covers the
-// common case; manual entry remains for other servers / production builds).
+// Connection UI, split in two: ConnectionStatusPill is the compact
+// header pill (dot + status + version + URL); ConnectionPanel below it
+// is a slim bar holding errors/notes and the manual form (collapsed by
+// default; dev auto-fill covers the common case).
 
 import type { ServerInfo } from '@opencode/client/promise';
 
@@ -11,31 +12,25 @@ import { useLanguage } from '../lib/LanguageContext';
 
 interface ConnectionPanelProps {
   draft: ServerConfig;
-  displayUrl?: string;
   onDraftChange: (patch: Partial<ServerConfig>) => void;
   onConnect: () => void;
   onDisconnect: () => void;
   status: ConnectionStatus;
-  serverInfo: ServerInfo | null;
   error: DisplayError | null;
   autofillNote?: AutofillNote;
-  themeMode?: 'dark' | 'light';
-  onToggleTheme?: () => void;
 }
 
-export function ConnectionPanel({
-  draft,
-  displayUrl,
-  onDraftChange,
-  onConnect,
-  onDisconnect,
+export function ConnectionStatusPill({
   status,
   serverInfo,
-  error,
-  autofillNote,
-  themeMode,
-  onToggleTheme,
-}: ConnectionPanelProps) {
+  url,
+  username,
+}: {
+  status: ConnectionStatus;
+  serverInfo: ServerInfo | null;
+  url?: string;
+  username?: string;
+}) {
   const { t } = useLanguage();
   const STATUS_LABEL: Record<ConnectionStatus, string> = {
     disconnected: t('connection.statusDisconnected'),
@@ -43,9 +38,6 @@ export function ConnectionPanel({
     connected: t('connection.statusConnected'),
     error: t('connection.statusFailed'),
   };
-  const inputClass =
-    'w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
-  const url = displayUrl ?? draft.baseUrl;
   const dotClass =
     status === 'connected'
       ? 'bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.9)]'
@@ -54,51 +46,63 @@ export function ConnectionPanel({
         : status === 'connecting'
           ? 'animate-pulse bg-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.9)]'
           : 'bg-neutral-600';
+
+  return (
+    <div
+      data-testid="connection-pill"
+      title={url ? t('connection.serverTitle', { url, username: username || 'opencode' }) : undefined}
+      className="flex min-w-0 items-center gap-2 rounded-full border border-neutral-700 bg-neutral-900/70 px-3 py-1.5 shadow-sm"
+    >
+      <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+      <span className="truncate text-xs font-medium whitespace-nowrap text-neutral-200">
+        {STATUS_LABEL[status]}
+        {status === 'connected' && serverInfo ? (
+          <span className="text-neutral-500"> · v{serverInfo.version}</span>
+        ) : null}
+      </span>
+      {url && (
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className="hidden max-w-[170px] truncate font-mono text-[11px] text-neutral-400 underline-offset-2 hover:text-neutral-200 hover:underline xl:inline"
+        >
+          {url}
+        </a>
+      )}
+    </div>
+  );
+}
+
+export function ConnectionPanel({
+  draft,
+  onDraftChange,
+  onConnect,
+  onDisconnect,
+  status,
+  error,
+  autofillNote,
+}: ConnectionPanelProps) {
+  const { t } = useLanguage();
+  const inputClass =
+    'w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
   const showNote = autofillNote === 'unavailable';
 
   return (
-    <section className="glass-panel rounded-2xl px-4 py-3 shadow-lg">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
-        <span className="text-sm font-medium text-neutral-200">
-          {STATUS_LABEL[status]}
-          {status === 'connected' && serverInfo ? (
-            <span className="text-neutral-500"> · v{serverInfo.version}</span>
-          ) : null}
-        </span>
-        {url && (
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            title={t('connection.serverTitle', { url, username: draft.username || 'opencode' })}
-            className="truncate font-mono text-xs text-neutral-400 underline-offset-2 hover:text-neutral-200 hover:underline"
-          >
-            {url}
-          </a>
-        )}
-        <span className="flex-1" />
-        {onToggleTheme && (
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            title={themeMode === 'dark' ? t('connection.switchToLightTitle') : t('connection.switchToDarkTitle')}
-            aria-label={themeMode === 'dark' ? t('connection.switchToLight') : t('connection.switchToDark')}
-            className="shrink-0 rounded-full border border-neutral-700 px-2.5 py-1 text-[11px] text-neutral-300 shadow-sm hover:bg-neutral-900"
-          >
-            {themeMode === 'dark' ? t('connection.themeLight') : t('connection.themeDark')}
-          </button>
-        )}
-        {showNote && <span className="text-[11px] text-amber-400/90">{t('connection.autofillUnavailable')}</span>}
-        {error && (
-          <span className="w-full text-xs text-red-400" title={error.hint ?? undefined}>
-            {error.title}
-            {error.hint ? <span className="text-red-400/70"> — {error.hint}</span> : null}
-          </span>
-        )}
-      </div>
+    <section className="rounded-xl border border-neutral-700 bg-neutral-950/60 px-3 py-1.5 shadow-sm">
+      {(showNote || error) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1">
+          {showNote && <span className="text-[11px] text-amber-400/90">{t('connection.autofillUnavailable')}</span>}
+          {error && (
+            <span className="text-xs text-red-400" title={error.hint ?? undefined}>
+              {error.title}
+              {error.hint ? <span className="text-red-400/70"> — {error.hint}</span> : null}
+            </span>
+          )}
+        </div>
+      )}
 
-      <details className="group mt-2">
+      <details className="group">
         <summary className="cursor-pointer text-[11px] text-neutral-500 hover:text-neutral-300">
           {t('connection.manualSettings')}
         </summary>
