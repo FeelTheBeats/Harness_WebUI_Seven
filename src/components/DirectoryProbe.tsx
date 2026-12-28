@@ -133,12 +133,12 @@ export function DirectoryProbe({ config }: { config: ServerConfig }) {
         <DirectorySlot
           label="A"
           config={config}
-          initialDirectory="/root/Lab/my_github/Seven_agents_dashboard"
+          initialDirectory="/"
         />
         <DirectorySlot
           label="B"
           config={config}
-          initialDirectory="/root/Lab/opencode-dashboard/research/opencode"
+          initialDirectory="/tmp"
         />
       </div>
     </section>

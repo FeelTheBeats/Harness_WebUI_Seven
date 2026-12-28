@@ -203,7 +203,7 @@ async function main() {
   const dirs =
     process.argv.slice(2).length > 0
       ? process.argv.slice(2)
-      : [process.cwd(), '/root/Lab/opencode-dashboard/research/opencode'];
+      : [process.cwd(), '/tmp'];
 
   for (const dir of dirs) {
     const enc = encodeURIComponent(dir);

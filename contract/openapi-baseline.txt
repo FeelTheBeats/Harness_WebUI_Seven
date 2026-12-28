@@ -1,4 +1,4 @@
-# source: /root/Lab/opencode-dashboard/research/opencode/packages/protocol/openapi.json
+# source: OpenCode protocol openapi.json (local service snapshot)
 # generated: 2026-12-27T05:41:47.348Z
 # openapi paths: 173 operations: 213
 DELETE /api/credential/{credentialID} credential.remove

@@ -21,8 +21,8 @@ if (typeof Promise.withResolvers !== 'function') {
 }
 
 const KEEP = process.argv.includes('--keep');
-const DIR_A = process.env.PROBE_DIR_A || '/root/Lab/my_github/Seven_agents_dashboard';
-const DIR_B = process.env.PROBE_DIR_B || '/root/Lab/opencode-dashboard/research/OpenCodeUI';
+const DIR_A = process.env.PROBE_DIR_A || process.cwd();
+const DIR_B = process.env.PROBE_DIR_B || '/tmp';
 const TOKEN_A = 'ALPHAOK7';
 const TOKEN_B = 'BETAOK7';
 const TIMEOUT_MS = 180_000;
