@@ -3,7 +3,7 @@
 // (created/renamed/moved/agent|model.selected/status/idle/deleted...).
 // There is no session.updated event in v2 — these merges are the update path.
 
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import type { ModelRef, SessionInfo } from '@opencode/client/promise';
 
 type Listener = () => void;
@@ -103,6 +103,14 @@ class SessionStore {
     this.replace(sessionID, { ...prev, deleted: true, status: { type: 'idle' } });
   }
 
+  /** Newline-joined ids of tracked sessions currently busy/retry. */
+  busySessionIdsSnapshot(): string {
+    return Array.from(this.meta.entries())
+      .filter(([, meta]) => meta.status.type === 'busy' || meta.status.type === 'retry')
+      .map(([id]) => id)
+      .join('\n');
+  }
+
   getMeta(sessionID: string | null): SessionMeta | null {
     if (!sessionID) return null;
     return this.meta.get(sessionID) ?? null;
@@ -117,6 +125,15 @@ export function useSessionMeta(sessionID: string | null): SessionMeta | null {
     () => sessionStore.getMeta(sessionID),
     () => null,
   );
+}
+
+export function useBusySessionIds(): string[] {
+  const snapshot = useSyncExternalStore(
+    sessionStore.subscribe,
+    () => sessionStore.busySessionIdsSnapshot(),
+    () => '',
+  );
+  return useMemo(() => (snapshot ? snapshot.split('\n') : []), [snapshot]);
 }
 
 export function useIsSessionBusy(sessionID: string | null): boolean {

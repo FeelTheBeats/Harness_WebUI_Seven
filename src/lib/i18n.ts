@@ -154,6 +154,7 @@ const en = {
   ].join('\n'),
 
   // directory field
+  'dir.barTitle': 'Focused pane directory',
   'dir.placeholder': 'cd <path> · ls · pwd · open <n> · help',
   'dir.ariaLabel':
     'Pane terminal prompt (cd/ls/pwd/open commands, Tab completes, arrows select session)',
@@ -191,6 +192,19 @@ const en = {
   'browser.unfavorited': 'unfavorited',
   'browser.noteSet': 'note #{n}: {note}',
   'browser.noteCleared': 'note #{n} cleared',
+
+  // session sidebar (quick-open)
+  'sidebar.title': 'Sessions',
+  'sidebar.tabLive': 'Live',
+  'sidebar.tabHistory': 'All history',
+  'sidebar.searchPlaceholder': 'Search title / directory / model…',
+  'sidebar.refreshTitle': 'Refresh list',
+  'sidebar.collapse': 'Collapse',
+  'sidebar.expand': 'Sessions',
+  'sidebar.noLive': 'No sessions running right now — switch to All history.',
+  'sidebar.noHistory': 'No sessions yet.',
+  'sidebar.noMatch': 'No matching sessions.',
+  'sidebar.openBadge': 'Open',
 
   // board mode
   'board.notePrefix': 'Note: {note}',
@@ -374,6 +388,7 @@ const cn: Record<TranslationKey, string> = {
     '快捷键：Alt+T（或 Ctrl+`）聚焦终端 · Alt+N / 提示符中 Ctrl+Enter：在此处新建会话',
   ].join('\n'),
 
+  'dir.barTitle': '当前窗格目录',
   'dir.placeholder': 'cd <路径> · ls · pwd · open <n> · help',
   'dir.ariaLabel': '窗格终端提示符（cd/ls/pwd/open 命令，Tab 补全，方向键选择会话）',
   'dir.title':
@@ -409,6 +424,18 @@ const cn: Record<TranslationKey, string> = {
   'browser.unfavorited': '已取消收藏',
   'browser.noteSet': '备注 #{n}：{note}',
   'browser.noteCleared': '备注 #{n} 已清除',
+
+  'sidebar.title': '会话',
+  'sidebar.tabLive': '存活中',
+  'sidebar.tabHistory': '全部历史',
+  'sidebar.searchPlaceholder': '搜索标题 / 目录 / 模型…',
+  'sidebar.refreshTitle': '刷新列表',
+  'sidebar.collapse': '收起',
+  'sidebar.expand': '会话',
+  'sidebar.noLive': '当前没有正在运行的会话——切到「全部历史」查看。',
+  'sidebar.noHistory': '还没有会话。',
+  'sidebar.noMatch': '没有匹配的会话。',
+  'sidebar.openBadge': '已打开',
 
   'board.notePrefix': '备注：{note}',
   'board.notePlaceholder': '写个备注，回车保存…',

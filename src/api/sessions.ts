@@ -192,3 +192,53 @@ export async function getSessionDiff(
     context: input?.context,
   });
 }
+
+/**
+ * Sessions with a running execution right now, keyed by sessionID
+ * (`{ [sessionID]: { type: 'running' } }` — the sidebar's Live tab).
+ * The server emits no session.status busy events, so this endpoint is
+ * the only cross-session liveness source for untracked sessions.
+ */
+export async function getActiveSessions(
+  cfg: ServerConfig,
+): Promise<Record<string, { type: string }>> {
+  return getClient(cfg).session.active();
+}
+
+/**
+ * Flat newest-first list of root sessions across directories (sidebar
+ * history). Per-directory failures degrade to that directory being
+ * skipped; duplicates (same session reachable via two listed dirs)
+ * keep the first occurrence.
+ */
+export async function listAllSessionsFlat(
+  cfg: ServerConfig,
+  directories: string[],
+  limitPerDirectory = 30,
+): Promise<SessionInfo[]> {
+  const uniqueDirs = [...new Set(directories.filter(Boolean))].slice(0, 12);
+  const results = await Promise.allSettled(
+    uniqueDirs.map((directory) =>
+      listSessions(cfg, {
+        directory,
+        limit: limitPerDirectory,
+        archived: false,
+        order: 'desc',
+        parentID: null,
+      }),
+    ),
+  );
+  const byId = new Map<string, SessionInfo>();
+  for (const result of results) {
+    if (result.status !== 'fulfilled') continue;
+    const value: unknown = result.value;
+    const sessions = (Array.isArray(value) ? value : ((value as { data?: SessionInfo[] } | null)?.data ?? [])) as SessionInfo[];
+    for (const session of sessions) {
+      if (!byId.has(session.id)) byId.set(session.id, session);
+    }
+  }
+  return [...byId.values()].sort(
+    (a, b) =>
+      (b.time?.updated ?? b.time?.created ?? 0) - (a.time?.updated ?? a.time?.created ?? 0),
+  );
+}

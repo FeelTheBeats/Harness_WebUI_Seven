@@ -10,7 +10,6 @@ import { parseCdCommand, parentDirectory, resolveDirectoryInput } from '../../li
 import type { ServerConfig } from '../../lib/connection';
 import type { PaneLeaf } from '../../store/paneLayoutStore';
 import { Composer } from './Composer';
-import { DirectoryField } from './DirectoryField';
 import { MessageList } from './MessageList';
 import { PermissionBar } from './PermissionBar';
 import { SessionBrowser, type SessionBrowserHandle } from './SessionBrowser';
@@ -23,8 +22,8 @@ import { useLanguage } from '../../lib/LanguageContext';
 interface ChatPaneProps {
   cfg: ServerConfig;
   pane: PaneLeaf;
-  recentDirectories?: string[];
-  autoFocusDirectory?: boolean;
+  /** Focus the Dashboard-level directory bar input (path selection lives there, not in the pane). */
+  onFocusDirectoryBar?: () => void;
   isFocused: boolean;
   isFullscreen: boolean;
   onSessionChange: (paneId: string, sessionId: string | null) => void;
@@ -35,10 +34,22 @@ interface ChatPaneProps {
   registerActions?: (paneId: string, actions: PaneActions | null) => void;
 }
 
-/** Keyboard actions the Dashboard's global shortcuts dispatch to a pane. */
+/**
+ * Actions the Dashboard-level directory bar dispatches to the focused
+ * pane: terminal commands still execute/log inside the pane, only the
+ * path input itself lives outside it. Keyboard shortcuts use the first two.
+ */
 export interface PaneActions {
   focusTerminal: () => void;
   createSessionHere: () => void;
+  runTerminalCommand: (raw: string) => boolean;
+  logCommand: (raw: string) => void;
+  logCommandError: (message: string) => void;
+  navigateSessions: (delta: 1 | -1) => boolean;
+  openHighlightedSession: () => boolean;
+  openSessionByIndex: (index1Based: number) => boolean;
+  newSessionCommand: () => boolean;
+  moveFocusToSessions: () => void;
 }
 
 const headerButtonClass =
@@ -67,8 +78,7 @@ function formatLsColumns(names: string[]): string[] {
 export function ChatPane({
   cfg,
   pane,
-  recentDirectories,
-  autoFocusDirectory,
+  onFocusDirectoryBar,
   isFocused,
   isFullscreen,
   onSessionChange,
@@ -88,20 +98,12 @@ export function ChatPane({
   });
   const [showDiff, setShowDiff] = useState(false);
   const [errorDismissed, setErrorDismissed] = useState(false);
-  const dirInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sessionBrowserRef = useRef<SessionBrowserHandle | null>(null);
-  const autoFocusedRef = useRef(false);
-
-  // Terminal-like: a freshly mounted / newly split pane starts with its
-  // directory prompt focused, ready to type without clicking.
-  useEffect(() => {
-    if (autoFocusDirectory && !autoFocusedRef.current) {
-      autoFocusedRef.current = true;
-      dirInputRef.current?.focus();
-      dirInputRef.current?.select();
-    }
-  }, [autoFocusDirectory]);
+  // Latest executeTerminalCommand for the directory-bar delegation
+  // (registration happens once; the ref always points at the freshest
+  // closure over pane.directory / prevDir).
+  const executeCommandRef = useRef<((raw: string) => boolean) | null>(null);
 
   // Previous directory for `cd -` (render-phase adjustment pattern).
   const [prevDir, setPrevDir] = useState<string | null>(null);
@@ -195,6 +197,10 @@ export function ChatPane({
     }
   }
 
+  useEffect(() => {
+    executeCommandRef.current = executeTerminalCommand;
+  });
+
   // Self-heal a pane stranded in a nonexistent directory (e.g. restored
   // layout pointing at a deleted/typo'd path): walk up to the nearest
   // existing ancestor instead of erroring forever.
@@ -239,8 +245,7 @@ export function ChatPane({
   }
 
   function focusDirectory() {
-    dirInputRef.current?.focus();
-    dirInputRef.current?.select();
+    onFocusDirectoryBar?.();
   }
 
   const { createSessionHere: createSessionInHook } = chat;
@@ -249,14 +254,34 @@ export function ChatPane({
     textareaRef.current?.focus();
   }, [createSessionInHook]);
 
-  // Register keyboard actions with the Dashboard (Alt+T / Alt+N shortcuts).
+  // Register actions with the Dashboard: keyboard shortcuts (Alt+T / Alt+N)
+  // and the directory bar's delegation into this pane's terminal/session list.
   useEffect(() => {
     if (!registerActions) return;
     registerActions(pane.id, {
       focusTerminal: focusDirectory,
       createSessionHere: () => void createSessionHere(),
+      runTerminalCommand: (raw) => executeCommandRef.current?.(raw) ?? false,
+      logCommand: (raw) => {
+        if (raw.trim()) appendTerm('cmd', raw.trim());
+      },
+      logCommandError: (message) => appendTerm('err', message),
+      navigateSessions: (delta) => sessionBrowserRef.current?.move(delta) ?? false,
+      openHighlightedSession: () => sessionBrowserRef.current?.openHighlighted() ?? false,
+      openSessionByIndex: (n) => {
+        const ok = sessionBrowserRef.current?.openByIndex(n) ?? false;
+        if (ok) appendTerm('cmd', `open ${n}`);
+        return ok;
+      },
+      newSessionCommand: () => {
+        appendTerm('cmd', 'new');
+        textareaRef.current?.focus();
+        return true;
+      },
+      moveFocusToSessions: () => sessionBrowserRef.current?.focus(),
     });
     return () => registerActions(pane.id, null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registerActions, pane.id, createSessionHere]);
 
   const title = chat.meta?.title || (pane.sessionId ? pane.sessionId.slice(0, 18) : t('pane.newSession'));
@@ -271,11 +296,14 @@ export function ChatPane({
       className={`flex h-full w-full flex-col overflow-hidden bg-neutral-950 ${isFocused ? 'ring-2 ring-inset ring-emerald-600/70' : ''}`}
     >
       {/* Header */}
-      <div className="space-y-1.5 border-b border-neutral-700 px-3 py-2">
+      <div className="border-b border-neutral-700 px-3 py-2">
         <div className="flex items-center gap-2">
           <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot}`} />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-neutral-200" title={title}>
             {title}
+          </span>
+          <span className="shrink-0 text-[11px] text-neutral-600">
+            {chat.meta?.status.type === 'retry' ? t('pane.retrying') : chat.busy ? t('pane.running') : pane.sessionId ? t('pane.idle') : t('pane.noSessionStatus')}
           </span>
           <button type="button" className={headerButtonClass} onClick={() => setShowDiff((v) => !v)}>
             {t('pane.diff')}
@@ -302,42 +330,6 @@ export function ChatPane({
           <button type="button" className={headerButtonClass} onClick={() => onClosePane(pane.id)} title={t('pane.closeTitle')}>
             ✕
           </button>
-        </div>
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <DirectoryField
-              cfg={cfg}
-              directory={pane.directory}
-              previousDirectory={prevDir}
-              recentDirectories={recentDirectories}
-              onCommitDirectory={(dir) => onDirectoryChange(pane.id, dir)}
-              registerInput={(el) => {
-                dirInputRef.current = el;
-              }}
-              onNavigateSessions={(delta) => sessionBrowserRef.current?.move(delta) ?? false}
-              onOpenHighlightedSession={() => sessionBrowserRef.current?.openHighlighted() ?? false}
-              onOpenSessionByIndex={(n) => {
-                const ok = sessionBrowserRef.current?.openByIndex(n) ?? false;
-                if (ok) appendTerm('cmd', `open ${n}`);
-                return ok;
-              }}
-              onNewSessionCommand={() => {
-                appendTerm('cmd', 'new');
-                textareaRef.current?.focus();
-                return true;
-              }}
-              onCommitted={(raw) => {
-                if (raw.trim()) appendTerm('cmd', raw.trim());
-              }}
-              onMoveFocusToSessions={() => sessionBrowserRef.current?.focus()}
-              onCommand={executeTerminalCommand}
-              onCommandError={(msg) => appendTerm('err', msg)}
-              onCreateSessionHere={() => void createSessionHere()}
-            />
-          </div>
-          <span className="shrink-0 pt-1 text-[11px] text-neutral-600">
-            {chat.meta?.status.type === 'retry' ? t('pane.retrying') : chat.busy ? t('pane.running') : pane.sessionId ? t('pane.idle') : t('pane.noSessionStatus')}
-          </span>
         </div>
       </div>
 

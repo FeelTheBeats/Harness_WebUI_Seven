@@ -10,8 +10,8 @@ import { listSubdirectoryNames } from '../../api/fs';
 import { listSessions } from '../../api/sessions';
 import { directoryBaseName, normalizeAbsolutePath } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
-import { translate, type Language } from '../../lib/i18n';
 import { useLanguage } from '../../lib/LanguageContext';
+import { formatRelativeTime, sessionTimestamp } from '../../lib/relativeTime';
 import {
   sessionBookmarks,
   useFavoriteSessionIds,
@@ -53,26 +53,6 @@ const PAGE_SIZE = 10;
 function joinDirectory(directory: string, name: string): string {
   const base = directory === '/' ? '' : directory.replace(/\/+$/, '');
   return normalizeAbsolutePath(`${base}/${name}`);
-}
-
-/** Localized relative time: just-now / minutes / hours / date. */
-function formatRelativeTime(timestamp: number | undefined, language: Language): string {
-  if (!timestamp) return '';
-  const diffMs = Date.now() - timestamp;
-  if (diffMs < 60_000) return translate(language, 'time.justNow');
-  const diffMinutes = Math.floor(diffMs / 60_000);
-  if (diffMinutes < 60) return translate(language, 'time.minutes', { count: diffMinutes });
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return translate(language, 'time.hours', { count: diffHours });
-  return new Date(timestamp).toLocaleDateString(language === 'cn' ? 'zh-CN' : 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-function sessionTimestamp(session: SessionInfo): number {
-  return session.time?.updated ?? session.time?.created ?? 0;
 }
 
 function sessionTitle(session: SessionInfo): string {

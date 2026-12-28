@@ -17,7 +17,9 @@ import { messageStore } from '../store/messageStore';
 import type { SessionInfo } from '@opencode/client/promise';
 
 import { BoardMode } from './BoardMode';
+import { SessionSidebar } from './SessionSidebar';
 import { ChatPane, type PaneActions } from './chat/ChatPane';
+import { DirectoryField } from './chat/DirectoryField';
 import { GlobalPermissionInbox } from './GlobalPermissionInbox';
 import { SplitContainer } from './chat/SplitContainer';
 
@@ -50,6 +52,57 @@ export function Dashboard({ cfg }: DashboardProps) {
       // storage unavailable — mode just won't persist
     }
   }, [mode]);
+
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('seven.sidebar.v1') !== 'closed';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('seven.sidebar.v1', sidebarOpen ? 'open' : 'closed');
+    } catch {
+      // storage unavailable — sidebar state just won't persist
+    }
+  }, [sidebarOpen]);
+
+  const openSessionIds = useMemo(
+    () => new Set(leaves.flatMap((leaf) => (leaf.sessionId ? [leaf.sessionId] : []))),
+    [leaves],
+  );
+
+  // Directory bar (path selection lives outside the panes, bound to the
+  // focused pane; terminal commands still execute inside that pane).
+  const dirInputRef = useRef<HTMLInputElement | null>(null);
+  const barAutoFocusedRef = useRef<string | null>(null);
+  const focusedLeaf =
+    (focusedPaneId ? leaves.find((leaf) => leaf.id === focusedPaneId) : undefined) ?? leaves[0];
+  const focusDirectoryBar = useCallback(() => {
+    dirInputRef.current?.focus();
+    dirInputRef.current?.select();
+  }, []);
+  const focusedActions = useCallback(
+    () => (focusedLeaf ? paneActionsRef.current.get(focusedLeaf.id) : undefined),
+    [focusedLeaf],
+  );
+
+  // Previous directory per pane for the bar's `cd -`.
+  const [prevDirByPane, setPrevDirByPane] = useState<Record<string, string | null>>({});
+  const lastDirByPaneRef = useRef(new Map<string, string>());
+  useEffect(() => {
+    const updates: Record<string, string> = {};
+    for (const leaf of leaves) {
+      const last = lastDirByPaneRef.current.get(leaf.id);
+      if (last !== undefined && last !== leaf.directory) updates[leaf.id] = last;
+      lastDirByPaneRef.current.set(leaf.id, leaf.directory);
+    }
+    if (Object.keys(updates).length > 0) {
+      setPrevDirByPane((prev) => ({ ...prev, ...updates }));
+    }
+  }, [leaves]);
+  const focusedPrevDir = focusedLeaf ? (prevDirByPane[focusedLeaf.id] ?? null) : null;
 
   const registerActions = useCallback((paneId: string, actions: PaneActions | null) => {
     if (actions) paneActionsRef.current.set(paneId, actions);
@@ -93,6 +146,15 @@ export function Dashboard({ cfg }: DashboardProps) {
       setAutoFocusPaneId(leaves[0].id);
     }
   }, [autoFocusPaneId, leaves]);
+
+  // Focus the directory bar once per auto-focus target (load / new split).
+  useEffect(() => {
+    if (autoFocusPaneId && barAutoFocusedRef.current !== autoFocusPaneId) {
+      barAutoFocusedRef.current = autoFocusPaneId;
+      dirInputRef.current?.focus();
+      dirInputRef.current?.select();
+    }
+  }, [autoFocusPaneId, focusedPaneId]);
   const [recentDirectories, setRecentDirectories] = useState<string[]>([]);
 
   // Recent project directories for DirectoryField chips (best-effort).
@@ -204,8 +266,7 @@ export function Dashboard({ cfg }: DashboardProps) {
         <ChatPane
           cfg={cfg}
           pane={leaf}
-          recentDirectories={recentDirectories}
-          autoFocusDirectory={autoFocusPaneId === leaf.id}
+          onFocusDirectoryBar={focusDirectoryBar}
           isFocused={focusedPaneId === leaf.id}
           isFullscreen={fullscreenPaneId === leaf.id}
           onSessionChange={handleSessionChange}
@@ -234,8 +295,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       handleDirectoryChange,
       handleSessionChange,
       layout,
-      recentDirectories,
-      autoFocusPaneId,
+      focusDirectoryBar,
     ],
   );
 
@@ -312,24 +372,77 @@ export function Dashboard({ cfg }: DashboardProps) {
 
       <GlobalPermissionInbox cfg={cfg} />
 
-      {mode === 'board' ? (
-        <div className="min-h-[480px] flex-1 overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950/50 p-4 shadow-2xl backdrop-blur">
-          <BoardMode
-            cfg={cfg}
-            additionalDirectories={leaves.map((leaf) => leaf.directory)}
-            onOpenSession={enterSession}
-          />
-        </div>
-      ) : (
-        <div className="min-h-[480px] flex-1 rounded-2xl border border-neutral-700 bg-neutral-950/60 shadow-2xl">
-          <SplitContainer
-            node={layout.tree}
-            renderLeaf={renderLeaf}
-            fullscreenPaneId={fullscreenPaneId}
-            onRatioChange={(splitId, ratio) => layout.setSplitRatio(splitId, ratio)}
-          />
+      {focusedLeaf && (
+        <div
+          data-testid="dir-bar"
+          className="flex items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-950/60 px-3 py-1.5 shadow-2xl"
+        >
+          <span className="shrink-0 text-[11px] font-medium text-neutral-400">{t('dir.barTitle')}</span>
+          <div className="min-w-0 flex-1">
+            <DirectoryField
+              cfg={cfg}
+              directory={focusedLeaf.directory}
+              previousDirectory={focusedPrevDir}
+              recentDirectories={recentDirectories}
+              onCommitDirectory={(dir) => handleDirectoryChange(focusedLeaf.id, dir)}
+              registerInput={(el) => {
+                dirInputRef.current = el;
+              }}
+              onNavigateSessions={(delta) => focusedActions()?.navigateSessions(delta) ?? false}
+              onOpenHighlightedSession={() => focusedActions()?.openHighlightedSession() ?? false}
+              onOpenSessionByIndex={(n) => focusedActions()?.openSessionByIndex(n) ?? false}
+              onNewSessionCommand={() => focusedActions()?.newSessionCommand() ?? false}
+              onCommitted={(raw) => focusedActions()?.logCommand(raw)}
+              onMoveFocusToSessions={() => focusedActions()?.moveFocusToSessions()}
+              onCommand={(raw) => focusedActions()?.runTerminalCommand(raw) ?? false}
+              onCommandError={(msg) => focusedActions()?.logCommandError(msg)}
+              onCreateSessionHere={() => focusedActions()?.createSessionHere()}
+            />
+          </div>
         </div>
       )}
+
+      <div className="flex min-h-0 flex-1 items-stretch gap-3">
+        {sidebarOpen ? (
+          <SessionSidebar
+            cfg={cfg}
+            additionalDirectories={leaves.map((leaf) => leaf.directory)}
+            projectDirectories={recentDirectories}
+            openSessionIds={openSessionIds}
+            onOpenSession={enterSession}
+            onCollapse={() => setSidebarOpen(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            data-testid="sidebar-expand"
+            onClick={() => setSidebarOpen(true)}
+            className="shrink-0 self-start rounded-full border border-neutral-700 bg-neutral-900/70 px-3 py-1.5 text-xs text-neutral-300 shadow-sm hover:bg-neutral-800 hover:text-neutral-100"
+          >
+            › {t('sidebar.expand')}
+          </button>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {mode === 'board' ? (
+            <div className="min-h-[480px] flex-1 overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950/50 p-4 shadow-2xl backdrop-blur">
+              <BoardMode
+                cfg={cfg}
+                additionalDirectories={leaves.map((leaf) => leaf.directory)}
+                onOpenSession={enterSession}
+              />
+            </div>
+          ) : (
+            <div className="min-h-[480px] flex-1 rounded-2xl border border-neutral-700 bg-neutral-950/60 shadow-2xl">
+              <SplitContainer
+                node={layout.tree}
+                renderLeaf={renderLeaf}
+                fullscreenPaneId={fullscreenPaneId}
+                onRatioChange={(splitId, ratio) => layout.setSplitRatio(splitId, ratio)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

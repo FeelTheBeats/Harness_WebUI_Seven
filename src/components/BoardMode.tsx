@@ -8,8 +8,8 @@ import { listSessions } from '../api/sessions';
 import { listProjects } from '../api/server';
 import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
-import { translate, type Language } from '../lib/i18n';
 import { useLanguage } from '../lib/LanguageContext';
+import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
 import { sessionBookmarks, useFavoriteSessionIds, useSessionBookmark } from '../store/sessionBookmarks';
 import { useSessionMeta } from '../store/sessionStore';
 
@@ -22,26 +22,6 @@ export interface BoardModeProps {
 interface DirectoryGroup {
   directory: string;
   sessions: SessionInfo[];
-}
-
-/** Localized relative time: just-now / minutes / hours / date. */
-function formatRelativeTime(timestamp: number | undefined, language: Language): string {
-  if (!timestamp) return '';
-  const diffMs = Date.now() - timestamp;
-  if (diffMs < 60_000) return translate(language, 'time.justNow');
-  const diffMinutes = Math.floor(diffMs / 60_000);
-  if (diffMinutes < 60) return translate(language, 'time.minutes', { count: diffMinutes });
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return translate(language, 'time.hours', { count: diffHours });
-  return new Date(timestamp).toLocaleDateString(language === 'cn' ? 'zh-CN' : 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-function sessionTimestamp(session: SessionInfo): number {
-  return session.time?.updated ?? session.time?.created ?? 0;
 }
 
 function sessionsFromResult(
