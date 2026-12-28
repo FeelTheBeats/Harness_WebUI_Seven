@@ -231,9 +231,23 @@ function MessageRow({ message }: { message: SessionMessageInfo }) {
   }
 }
 
+const MESSAGE_PAGE_SIZE = 50;
+
 export function MessageList({ messages, liveText, liveReasoning, hasSession, isBusy }: MessageListProps) {
   const { t } = useLanguage();
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Cap the rendered history: only the latest page is shown by default,
+  // earlier messages load on demand via the button at the top.
+  const [visibleCount, setVisibleCount] = useState(MESSAGE_PAGE_SIZE);
+  const firstMessageId = messages[0]?.id;
+  const [prevFirstMessageId, setPrevFirstMessageId] = useState(firstMessageId);
+  if (firstMessageId !== prevFirstMessageId) {
+    setPrevFirstMessageId(firstMessageId);
+    setVisibleCount(MESSAGE_PAGE_SIZE);
+  }
+  const hiddenCount = Math.max(0, messages.length - visibleCount);
+  const visibleMessages = hiddenCount > 0 ? messages.slice(-visibleCount) : messages;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -253,7 +267,18 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
   return (
     <div ref={scrollRef} data-msg-list className="h-full overflow-y-auto px-4 py-4">
       <div className="mx-auto w-full max-w-4xl space-y-4">
-      {messages.map((message) => (
+      {hiddenCount > 0 && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((c) => c + MESSAGE_PAGE_SIZE)}
+            className="rounded-full border border-neutral-700 bg-neutral-900/70 px-3 py-1 text-[11px] text-neutral-300 hover:bg-neutral-800 hover:text-neutral-100"
+          >
+            {t('messages.showEarlier', { count: hiddenCount })}
+          </button>
+        </div>
+      )}
+      {visibleMessages.map((message) => (
         <MessageRow key={message.id} message={message} />
       ))}
       {isBusy && !liveText && !liveReasoning && (
