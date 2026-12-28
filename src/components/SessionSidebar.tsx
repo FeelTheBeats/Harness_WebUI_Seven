@@ -140,7 +140,9 @@ export function SessionSidebar({
       extraTriedRef.current.add(id);
       try {
         const info = await getSession(cfg, id);
-        setExtraSessions((prev) => ({ ...prev, [id]: info }));
+        if (!info.parentID) {
+          setExtraSessions((prev) => ({ ...prev, [id]: info }));
+        }
       } catch {
         extraTriedRef.current.delete(id);
       }
@@ -214,10 +216,13 @@ export function SessionSidebar({
 
   // Live membership: running now, open in a pane (kept while open, even
   // when idle), or launched/active within the recent window.
+  // Child sessions never appear in Live (extras can leak them in via a
+  // running/bound child, so filter on parentID here too).
   const liveAll = useMemo(() => {
     const cutoff = Date.now() - RECENT_WINDOW_MS;
     const isLive = (s: SessionInfo) =>
-      activeSet.has(s.id) || (openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff;
+      !s.parentID &&
+      (activeSet.has(s.id) || (openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff);
     const fromHistory = sessions.filter(isLive);
     const known = new Set(fromHistory.map((s) => s.id));
     const extras = Object.values(extraSessions).filter((s) => isLive(s) && !known.has(s.id));
