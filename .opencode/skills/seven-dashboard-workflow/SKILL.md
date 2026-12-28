@@ -11,7 +11,7 @@ description: 在 Seven_agents_dashboard 仓库（OpenCode 多 Session 分屏看�
 - 前端：Vite 8 + React 19 + TS + Tailwind v4，端口 **5173**。Node 20.20（经 nvm），注意 `Promise.withResolvers` 缺失——`src/lib/polyfills.ts` 已补，新增依赖时别假设 ES2024 可用。
 - OpenCode 服务：本机二进制 v2.6.7，`@opencode/client` 精确锁 **2.6.7**。共享 service 端口**动态**（`opencode service status` 获取），standalone 模式 4096。鉴权 Basic，用户固定 `opencode`。
 - 开发自动填充：Vite 插件端点 `GET /__seven__/service-auth`（仅 dev、仅本机源），前端在无已存密码时自动取 URL+密码连接。守卫见下「浏览器坑 #1」。
-- 模型分流（见 IMPLEMENTATION_PLAN.md）：默认 Muse 全程；仅两轮未解的串流/竞态/架构问题升 DeepSeek，派发前查 models 列表确认精确 ID，不猜。
+- 模型分流（见 docs/IMPLEMENTATION_PLAN.md）：默认 Muse 全程；仅两轮未解的串流/竞态/架构问题升 DeepSeek，派发前查 models 列表确认精确 ID，不猜。
 
 ## 快速验证回路（每次改动按序执行，别跳步）
 
