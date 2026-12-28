@@ -173,8 +173,15 @@ export function SessionSidebar({
   onCollapse,
 }: SessionSidebarProps) {
   const { t } = useLanguage();
-  const [tab, setTab] = useState<Tab>('history');
-  const tabTouchedRef = useRef(false);
+  // Only manual tab clicks change the selected tab (persisted locally);
+  // background polls/activity must never switch it on their own.
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      return localStorage.getItem('seven.sidebar.tab.v1') === 'live' ? 'live' : 'history';
+    } catch {
+      return 'history';
+    }
+  });
   const [query, setQuery] = useState('');
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [extraSessions, setExtraSessions] = useState<Record<string, SessionInfo>>({});
@@ -242,9 +249,6 @@ export function SessionSidebar({
       if (cancelled) return;
       const ids = Object.keys(active);
       setActiveIds(ids);
-      if (!tabTouchedRef.current) {
-        setTab(ids.length > 0 ? 'live' : 'history');
-      }
       for (const id of ids) void ensureExtraSession(id);
     }
     void fetchActive();
@@ -331,8 +335,12 @@ export function SessionSidebar({
       aria-selected={tab === value}
       data-testid={`sidebar-tab-${value}`}
       onClick={() => {
-        tabTouchedRef.current = true;
         setTab(value);
+        try {
+          localStorage.setItem('seven.sidebar.tab.v1', value);
+        } catch {
+          // storage unavailable — tab choice just won't persist
+        }
       }}
       className={
         tab === value
