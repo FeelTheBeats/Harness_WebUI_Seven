@@ -17,6 +17,9 @@ import {
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
+/** Which auto-fill outcome happened; ConnectionPanel renders the localized text. */
+export type AutofillNote = 'autofilled' | 'unavailable' | null;
+
 // Module-level dedupe: StrictMode double-mount must share one request.
 // Only successes stay cached — a failed fetch (e.g. dev server restarted
 // without the endpoint yet) must be retryable on the next effect run.
@@ -48,7 +51,7 @@ export interface ServerConnection {
   status: ConnectionStatus;
   serverInfo: ServerInfo | null;
   error: DisplayError | null;
-  autofillNote: string | null;
+  autofillNote: AutofillNote;
   connect: (cfg?: ServerConfig) => Promise<void>;
   disconnect: () => void;
 }
@@ -60,7 +63,7 @@ export function useServerConnection(): ServerConnection {
   const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
   const [error, setError] = useState<DisplayError | null>(null);
   const autoConnectKeyRef = useRef<string | null>(null);
-  const [autofillNote, setAutofillNote] = useState<string | null>(null);
+  const [autofillNote, setAutofillNote] = useState<AutofillNote>(null);
 
   const connect = useCallback(async (cfg?: ServerConfig) => {
     const target = cfg ?? draft;
@@ -119,11 +122,11 @@ export function useServerConnection(): ServerConnection {
           username: discovered.username || 'opencode',
           password: discovered.password,
         };
-        setAutofillNote('Auto-filled from the local dev server.');
+        setAutofillNote('autofilled');
         setDraft(cfg);
         tryAutoConnect(cfg);
       } else {
-        setAutofillNote('Local auto-fill unavailable — enter URL and password manually.');
+        setAutofillNote('unavailable');
       }
     });
   }, [connect]);

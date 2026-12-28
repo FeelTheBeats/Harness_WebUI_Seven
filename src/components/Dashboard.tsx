@@ -11,6 +11,7 @@ import {
   usePaneLayout,
   type PaneLeaf,
 } from '../store/paneLayoutStore';
+import { useLanguage } from '../lib/LanguageContext';
 import { applyServerEvent } from '../store/eventRouter';
 import { messageStore } from '../store/messageStore';
 import type { SessionInfo } from '@opencode/client/promise';
@@ -27,6 +28,7 @@ interface DashboardProps {
 }
 
 export function Dashboard({ cfg }: DashboardProps) {
+  const { t } = useLanguage();
   const layout = usePaneLayout();
   const leaves = useMemo(() => allLeaves(layout.tree), [layout.tree]);
   const [focusedPaneId, setFocusedPaneId] = useState<string | null>(null);
@@ -250,7 +252,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       <div className="flex flex-wrap items-center gap-2">
         <div
           role="tablist"
-          aria-label="Dashboard mode"
+          aria-label={t('dashboard.modeAria')}
           className="flex gap-0.5 overflow-hidden rounded-full border border-neutral-700/70 bg-neutral-900/70 p-0.5 shadow-inner backdrop-blur"
         >
           <button
@@ -258,50 +260,50 @@ export function Dashboard({ cfg }: DashboardProps) {
             role="tab"
             aria-selected={mode === 'geek'}
             data-testid="mode-geek"
-            title="终端分屏模式 (Alt+B)"
+            title={t('dashboard.geekTitle')}
             className={modeButton(mode === 'geek')}
             onClick={() => setMode('geek')}
           >
-            极客模式
+            {t('dashboard.geek')}
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={mode === 'board'}
             data-testid="mode-board"
-            title="会话卡片看板 (Alt+B)"
+            title={t('dashboard.boardTitle')}
             className={modeButton(mode === 'board')}
             onClick={() => setMode('board')}
           >
-            看板模式
+            {t('dashboard.board')}
           </button>
         </div>
         {mode === 'geek' && (
           <span className="text-xs text-neutral-500">
-            {leaves.length} pane{leaves.length === 1 ? '' : 's'}
+            {t(leaves.length === 1 ? 'dashboard.paneOne' : 'dashboard.paneMany', { count: leaves.length })}
           </span>
         )}
         <span className="flex-1" />
         {mode === 'geek' && (
           <>
             <button type="button" className={toolButton} onClick={() => splitFocused('horizontal')}>
-              Split right
+              {t('dashboard.splitRight')}
             </button>
             <button type="button" className={toolButton} onClick={() => splitFocused('vertical')}>
-              Split down
+              {t('dashboard.splitDown')}
             </button>
             <button
               type="button"
               className={toolButton}
               disabled={leaves.length < 2}
               onClick={swapFirstTwoSessions}
-              title="Swap the sessions of the first two panes"
+              title={t('dashboard.swapTitle')}
             >
-              Swap sessions
+              {t('dashboard.swapSessions')}
             </button>
             {fullscreenPaneId && (
               <button type="button" className={toolButton} onClick={() => setFullscreenPaneId(null)}>
-                Exit fullscreen
+                {t('dashboard.exitFullscreen')}
               </button>
             )}
           </>

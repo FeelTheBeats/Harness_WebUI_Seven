@@ -17,6 +17,7 @@ import {
   resolveDirectoryInput,
 } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
+import { useLanguage } from '../../lib/LanguageContext';
 
 interface DirectoryFieldProps {
   cfg: ServerConfig;
@@ -62,6 +63,7 @@ export function DirectoryField({
   onCommand,
   onCommandError,
 }: DirectoryFieldProps) {
+  const { t } = useLanguage();
   // Terminal-like: the prompt starts empty; the current directory shows in
   // the prompt prefix and via the `pwd` command, not as pre-filled text.
   const [text, setText] = useState('');
@@ -267,9 +269,9 @@ export function DirectoryField({
           }}
           onKeyDown={onKeyDown}
           spellCheck={false}
-          placeholder="cd <path> · ls · pwd · open <n> · help"
-          aria-label="Pane terminal prompt (cd/ls/pwd/open commands, Tab completes, arrows select session)"
-          title="Terminal prompt — type cd/ls/pwd/open commands. ↑/↓ select a session, Tab silently completes the path, Enter runs/opens, Esc clears the line."
+          placeholder={t('dir.placeholder')}
+          aria-label={t('dir.ariaLabel')}
+          title={t('dir.title')}
           className="min-w-0 flex-1 truncate bg-transparent py-1 font-mono text-[11px] text-neutral-200 focus:outline-none"
         />
       </div>

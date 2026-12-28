@@ -8,6 +8,9 @@ import type {
   SessionMessageAssistant,
 } from '@opencode/client/promise';
 
+import type { Language } from '../../lib/i18n';
+import { useLanguage, type LanguageContextValue } from '../../lib/LanguageContext';
+
 interface MessageListProps {
   messages: SessionMessageInfo[];
   liveText?: string;
@@ -15,19 +18,22 @@ interface MessageListProps {
   hasSession: boolean;
 }
 
-function formatTime(ms: number): string {
+function formatTime(ms: number, language: Language): string {
   try {
-    return new Date(ms).toLocaleTimeString();
+    return new Date(ms).toLocaleTimeString(language === 'cn' ? 'zh-CN' : 'en-US');
   } catch {
     return '';
   }
 }
 
-function truncate(text: string, max = 4000): string {
-  return text.length > max ? `${text.slice(0, max)}\n… (truncated, ${text.length} chars)` : text;
+function truncate(text: string, max: number, t: LanguageContextValue['t']): string {
+  return text.length > max
+    ? `${text.slice(0, max)}\n${t('messages.truncatedSuffix', { count: text.length })}`
+    : text;
 }
 
 function ToolCard({ item }: { item: Extract<SessionMessageAssistant['content'][number], { type: 'tool' }> }) {
+  const { t, language } = useLanguage();
   const state = item.state;
   const statusColor =
     state.status === 'completed'
@@ -46,12 +52,12 @@ function ToolCard({ item }: { item: Extract<SessionMessageAssistant['content'][n
         <span className="font-mono font-medium text-neutral-200">{item.name}</span>
         <span className={statusColor}>{item.state.status}</span>
         {item.time.completed && item.time.ran ? (
-          <span className="text-neutral-600">{formatTime(item.time.completed)}</span>
+          <span className="text-neutral-600">{formatTime(item.time.completed, language)}</span>
         ) : null}
       </p>
       {inputText && (
         <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-neutral-500">
-          {truncate(inputText, 1200)}
+          {truncate(inputText, 1200, t)}
         </pre>
       )}
       {state.status === 'completed' &&
@@ -61,7 +67,7 @@ function ToolCard({ item }: { item: Extract<SessionMessageAssistant['content'][n
               key={i}
               className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-neutral-300"
             >
-              {truncate(part.text)}
+              {truncate(part.text, 4000, t)}
             </pre>
           ) : (
             <p key={i} className="mt-1 font-mono text-[11px] text-neutral-500">
@@ -77,11 +83,12 @@ function ToolCard({ item }: { item: Extract<SessionMessageAssistant['content'][n
 }
 
 function AssistantMessage({ message }: { message: SessionMessageAssistant }) {
+  const { t, language } = useLanguage();
   return (
     <div className="space-y-2">
       <p className="text-[11px] text-neutral-600">
         {message.agent} · {message.model.providerID}/{message.model.id}
-        {message.time.completed ? ` · ${formatTime(message.time.completed)}` : ''}
+        {message.time.completed ? ` · ${formatTime(message.time.completed, language)}` : ''}
         {message.finish ? ` · ${message.finish}` : ''}
       </p>
       {message.content.map((item, i) => {
@@ -98,7 +105,7 @@ function AssistantMessage({ message }: { message: SessionMessageAssistant }) {
         if (item.type === 'reasoning') {
           return (
             <details key={i} className="text-xs text-neutral-500">
-              <summary className="cursor-pointer select-none">Reasoning</summary>
+              <summary className="cursor-pointer select-none">{t('messages.reasoning')}</summary>
               <div className="mt-1 whitespace-pre-wrap break-words italic">{item.text}</div>
             </details>
           );
@@ -111,6 +118,7 @@ function AssistantMessage({ message }: { message: SessionMessageAssistant }) {
 }
 
 function MessageRow({ message }: { message: SessionMessageInfo }) {
+  const { t } = useLanguage();
   switch (message.type) {
     case 'user':
       return (
@@ -121,7 +129,7 @@ function MessageRow({ message }: { message: SessionMessageInfo }) {
             </div>
             {(message.files?.length ?? 0) > 0 && (
               <p className="mt-1 text-[11px] text-neutral-500">
-                {message.files?.length} attachment(s)
+                {t('messages.attachments', { count: message.files?.length ?? 0 })}
               </p>
             )}
           </div>
@@ -140,7 +148,7 @@ function MessageRow({ message }: { message: SessionMessageInfo }) {
     case 'skill':
       return (
         <p className="text-center text-xs text-neutral-500">
-          skill <span className="text-neutral-300">{message.name}</span>
+          {t('messages.skill')} <span className="text-neutral-300">{message.name}</span>
         </p>
       );
     case 'shell': {
@@ -150,42 +158,42 @@ function MessageRow({ message }: { message: SessionMessageInfo }) {
           <p className="font-mono text-xs text-neutral-300">$ {message.command}</p>
           <p className="mt-1 text-[11px] text-neutral-600">
             {message.status}
-            {message.exit !== undefined ? ` · exit ${message.exit}` : ''}
+            {message.exit !== undefined ? t('messages.exitCode', { code: message.exit }) : ''}
           </p>
           {output && (
             <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-neutral-400">
-              {truncate(output)}
+              {truncate(output, 4000, t)}
             </pre>
           )}
         </div>
       );
     }
     case 'agent-switched':
-      return <p className="text-center text-[11px] text-neutral-600">agent → {message.agent}</p>;
+      return <p className="text-center text-[11px] text-neutral-600">{t('messages.agentSwitched', { agent: message.agent })}</p>;
     case 'model-switched':
       return (
         <p className="text-center text-[11px] text-neutral-600">
-          model → {message.model.providerID}/{message.model.id}
+          {t('messages.modelSwitched', { model: `${message.model.providerID}/${message.model.id}` })}
         </p>
       );
     case 'location-switched':
       return (
         <p className="truncate text-center text-[11px] text-neutral-600" title={message.location.directory}>
-          directory → {message.location.directory}
+          {t('messages.directorySwitched', { directory: message.location.directory })}
         </p>
       );
     case 'compaction':
       if (message.status === 'failed') {
-        return <p className="text-center text-xs text-red-400">Compaction failed: {message.error.message}</p>;
+        return <p className="text-center text-xs text-red-400">{t('messages.compactionFailed', { message: message.error.message })}</p>;
       }
       return (
         <div className="rounded border border-neutral-800 bg-neutral-900/40 px-3 py-2">
           <p className="text-[11px] text-neutral-600">
-            Compaction ({message.reason}
-            {message.status === 'completed' ? ', done' : ', running'})
+            {t('messages.compactionLabel')}{message.reason}
+            {message.status === 'completed' ? t('messages.compactionDone') : t('messages.compactionRunning')})
           </p>
           <div className="mt-1 whitespace-pre-wrap break-words text-xs text-neutral-400">
-            {truncate(message.summary, 2000)}
+            {truncate(message.summary, 2000, t)}
           </div>
         </div>
       );
@@ -203,6 +211,7 @@ function MessageRow({ message }: { message: SessionMessageInfo }) {
 }
 
 export function MessageList({ messages, liveText, liveReasoning, hasSession }: MessageListProps) {
+  const { t } = useLanguage();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -214,8 +223,7 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession }: M
     return (
       <div className="flex h-full items-center justify-center px-6">
         <p className="max-w-sm text-center text-sm text-neutral-500">
-          No session in this pane yet. Pick a recent session below, or type a
-          message to start a new one in this directory.
+          {t('messages.noSession')}
         </p>
       </div>
     );
@@ -237,7 +245,7 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession }: M
         </div>
       )}
       {messages.length === 0 && !liveText && (
-        <p className="pt-8 text-center text-sm text-neutral-600">No messages yet.</p>
+        <p className="pt-8 text-center text-sm text-neutral-600">{t('messages.noMessages')}</p>
       )}
     </div>
   );

@@ -10,12 +10,14 @@ import { describeError, type DisplayError } from '../../api/errors';
 import { getSessionDiff } from '../../api/sessions';
 import { getVcsStatus, getVcsWorkingDiff, type VcsStatusEntry } from '../../api/vcs';
 import type { ServerConfig } from '../../lib/connection';
+import { useLanguage } from '../../lib/LanguageContext';
 
 type Tab = 'session' | 'working';
 
 function DiffList({ diffs }: { diffs: FileDiffInfo[] }) {
+  const { t } = useLanguage();
   if (diffs.length === 0) {
-    return <p className="text-xs text-neutral-500">No changes.</p>;
+    return <p className="text-xs text-neutral-500">{t('diff.noChanges')}</p>;
   }
   return (
     <ul className="space-y-1">
@@ -26,7 +28,7 @@ function DiffList({ diffs }: { diffs: FileDiffInfo[] }) {
               {diff.file}{' '}
               <span className="text-neutral-600">
                 {diff.status} +{diff.additions} −{diff.deletions}
-                {diff.more ? ' (more)' : ''}
+                {diff.more ? t('diff.more') : ''}
               </span>
             </summary>
             <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-neutral-400">
@@ -48,6 +50,7 @@ export function SessionDiffPanel({
   sessionId: string | null;
   directory: string;
 }) {
+  const { t } = useLanguage();
   const [tab, setTab] = useState<Tab>('session');
   const [sessionDiffs, setSessionDiffs] = useState<FileDiffInfo[] | null>(null);
   const [workingDiffs, setWorkingDiffs] = useState<FileDiffInfo[] | null>(null);
@@ -93,8 +96,8 @@ export function SessionDiffPanel({
   return (
     <div className="flex max-h-80 flex-col border-t border-neutral-800 bg-neutral-950">
       <div className="flex items-center gap-1 px-3 py-2">
-        {tabButton('session', 'Session diff')}
-        {tabButton('working', 'Working tree')}
+        {tabButton('session', t('diff.sessionTab'))}
+        {tabButton('working', t('diff.workingTab'))}
         <span className="flex-1" />
         <button
           type="button"
@@ -102,7 +105,7 @@ export function SessionDiffPanel({
           disabled={loading}
           className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-300 hover:bg-neutral-900 disabled:opacity-50"
         >
-          {loading ? 'Loading…' : 'Refresh'}
+          {loading ? t('common.loading') : t('common.refresh')}
         </button>
       </div>
       {error && (
@@ -115,10 +118,10 @@ export function SessionDiffPanel({
         {tab === 'session' &&
           (!sessionId ? (
             <p className="text-xs text-neutral-500">
-              Start a session to see its per-turn diff, or use the working-tree tab.
+              {t('diff.noSessionHint')}
             </p>
           ) : sessionDiffs === null ? (
-            <p className="text-xs text-neutral-500">Loading…</p>
+            <p className="text-xs text-neutral-500">{t('common.loading')}</p>
           ) : (
             <DiffList diffs={sessionDiffs} />
           ))}
@@ -137,7 +140,7 @@ export function SessionDiffPanel({
               </ul>
             )}
             {workingDiffs === null ? (
-              <p className="text-xs text-neutral-500">Loading…</p>
+              <p className="text-xs text-neutral-500">{t('common.loading')}</p>
             ) : (
               <DiffList diffs={workingDiffs} />
             )}

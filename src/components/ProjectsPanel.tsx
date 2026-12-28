@@ -5,12 +5,14 @@ import type { Project } from '@opencode/client/promise';
 import { describeError, type DisplayError } from '../api/errors';
 import { listProjects } from '../api/server';
 import type { ServerConfig } from '../lib/connection';
+import { useLanguage } from '../lib/LanguageContext';
 
 interface ProjectsPanelProps {
   config: ServerConfig;
 }
 
 export function ProjectsPanel({ config }: ProjectsPanelProps) {
+  const { t } = useLanguage();
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [error, setError] = useState<DisplayError | null>(null);
   const [loading, setLoading] = useState(false);
@@ -35,7 +37,7 @@ export function ProjectsPanel({ config }: ProjectsPanelProps) {
     <section className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold text-neutral-200">
-          Projects {projects ? <span className="text-neutral-500">({projects.length})</span> : ''}
+          {t('projects.title')} {projects ? <span className="text-neutral-500">({projects.length})</span> : ''}
         </h2>
         <button
           type="button"
@@ -43,7 +45,7 @@ export function ProjectsPanel({ config }: ProjectsPanelProps) {
           disabled={loading}
           className="rounded border border-neutral-700 px-3 py-1 text-xs text-neutral-300 hover:bg-neutral-900 disabled:opacity-50"
         >
-          {loading ? 'Loading…' : 'Refresh'}
+          {loading ? t('common.loading') : t('common.refresh')}
         </button>
       </div>
 
@@ -54,9 +56,9 @@ export function ProjectsPanel({ config }: ProjectsPanelProps) {
         </div>
       )}
 
-      {!error && projects === null && <p className="text-sm text-neutral-500">Loading…</p>}
+      {!error && projects === null && <p className="text-sm text-neutral-500">{t('common.loading')}</p>}
       {!error && projects !== null && projects.length === 0 && (
-        <p className="text-sm text-neutral-500">No projects yet.</p>
+        <p className="text-sm text-neutral-500">{t('projects.noProjects')}</p>
       )}
 
       {projects && projects.length > 0 && (

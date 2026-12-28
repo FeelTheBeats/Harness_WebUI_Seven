@@ -3,6 +3,8 @@
 
 import type { AgentInfo, ModelInfo } from '@opencode/client/promise';
 
+import { useLanguage } from '../../lib/LanguageContext';
+
 interface ComposerProps {
   draft: string;
   onDraftChange: (value: string) => void;
@@ -41,6 +43,7 @@ export function Composer({
   onModelChange,
   catalogLoaded,
 }: ComposerProps) {
+  const { t } = useLanguage();
   return (
     <div className="border-t border-neutral-800 px-3 py-3">
       <textarea
@@ -59,8 +62,8 @@ export function Composer({
         rows={3}
         placeholder={
           catalogLoaded
-            ? 'Message… (Enter send · /cd <path> · Ctrl+L directory)'
-            : 'Message… (catalogs loading for this directory)'
+            ? t('composer.placeholderReady')
+            : t('composer.placeholderLoading')
         }
         className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner placeholder:text-neutral-600 focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] focus:outline-none"
       />
@@ -69,10 +72,10 @@ export function Composer({
           className={selectClass}
           value={agentValue}
           onChange={(e) => onAgentChange(e.target.value)}
-          aria-label="Agent"
-          title="Agent (applies to the next message)"
+          aria-label={t('composer.agent')}
+          title={t('composer.agentTitle')}
         >
-          {agents.length === 0 && <option value="">agent…</option>}
+          {agents.length === 0 && <option value="">{t('composer.agentPlaceholder')}</option>}
           {agentValue &&
             !agents.some((a) => a.id === agentValue) && (
               <option value={agentValue}>{agentValue}</option>
@@ -89,10 +92,10 @@ export function Composer({
             return (
               <>
                 {primary.length > 0 && (
-                  <optgroup label="Primary">{primary.map(opt)}</optgroup>
+                  <optgroup label={t('composer.primaryGroup')}>{primary.map(opt)}</optgroup>
                 )}
                 {subagents.length > 0 && (
-                  <optgroup label="Subagent">{subagents.map(opt)}</optgroup>
+                  <optgroup label={t('composer.subagentGroup')}>{subagents.map(opt)}</optgroup>
                 )}
               </>
             );
@@ -102,10 +105,10 @@ export function Composer({
           className={selectClass}
           value={modelValue}
           onChange={(e) => onModelChange(e.target.value)}
-          aria-label="Model"
-          title="Model (applies to the next message)"
+          aria-label={t('composer.model')}
+          title={t('composer.modelTitle')}
         >
-          {models.length === 0 && <option value="">model…</option>}
+          {models.length === 0 && <option value="">{t('composer.modelPlaceholder')}</option>}
           {modelValue &&
             !models.some((m) => `${m.providerID}/${m.modelID}` === modelValue) && (
               <option value={modelValue}>{modelValue}</option>
@@ -138,7 +141,7 @@ export function Composer({
             onClick={onInterrupt}
             className="rounded border border-red-800 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950"
           >
-            Interrupt
+            {t('composer.interrupt')}
           </button>
         )}
         <button
@@ -147,7 +150,7 @@ export function Composer({
           disabled={busyAction || !draft.trim()}
           className="rounded bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-900 hover:bg-white disabled:opacity-40"
         >
-          {busyAction ? 'Sending…' : 'Send'}
+          {busyAction ? t('composer.sending') : t('composer.send')}
         </button>
       </div>
     </div>

@@ -4,26 +4,29 @@
 import type { PermissionRequest } from '@opencode/client/promise';
 
 import type { PermissionDecision } from '../../api/permissions';
+import type { TranslationKey } from '../../lib/i18n';
+import { useLanguage } from '../../lib/LanguageContext';
 
 interface PermissionBarProps {
   pending: PermissionRequest[];
   onReply: (requestID: string, decision: PermissionDecision) => void;
 }
 
-const DECISIONS: Array<{ value: PermissionDecision; label: string; className: string }> = [
-  { value: 'once', label: 'Allow once', className: 'bg-amber-500 text-neutral-950 hover:bg-amber-400' },
-  { value: 'always', label: 'Always allow', className: 'border border-amber-700 text-amber-300 hover:bg-amber-950' },
-  { value: 'reject', label: 'Reject', className: 'border border-red-800 text-red-300 hover:bg-red-950' },
+const DECISIONS: Array<{ value: PermissionDecision; labelKey: TranslationKey; className: string }> = [
+  { value: 'once', labelKey: 'permission.allowOnce', className: 'bg-amber-500 text-neutral-950 hover:bg-amber-400' },
+  { value: 'always', labelKey: 'permission.alwaysAllow', className: 'border border-amber-700 text-amber-300 hover:bg-amber-950' },
+  { value: 'reject', labelKey: 'permission.reject', className: 'border border-red-800 text-red-300 hover:bg-red-950' },
 ];
 
 export function PermissionBar({ pending, onReply }: PermissionBarProps) {
+  const { t } = useLanguage();
   if (pending.length === 0) return null;
   return (
     <div className="space-y-2 px-4 py-2">
       {pending.map((request) => (
         <div key={request.id} className="rounded border border-amber-800 bg-amber-950/30 px-3 py-2">
           <p className="text-xs font-medium text-amber-200">
-            Permission required: <span className="font-mono">{request.action}</span>
+            {t('permission.required')} <span className="font-mono">{request.action}</span>
           </p>
           {request.resources.length > 0 && (
             <p className="mt-1 truncate font-mono text-[11px] text-amber-200/70" title={request.resources.join('\n')}>
@@ -39,7 +42,7 @@ export function PermissionBar({ pending, onReply }: PermissionBarProps) {
                 onClick={() => onReply(request.id, decision.value)}
                 className={`rounded px-3 py-1 text-xs font-medium ${decision.className}`}
               >
-                {decision.label}
+                {t(decision.labelKey)}
               </button>
             ))}
           </div>

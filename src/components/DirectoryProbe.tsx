@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { describeError, type DisplayError } from '../api/errors';
 import { listAgents, listModels, listProviders } from '../api/server';
 import type { ServerConfig } from '../lib/connection';
+import { useLanguage } from '../lib/LanguageContext';
 
 interface CatalogResult {
   agents?: string[];
@@ -20,6 +21,7 @@ interface CatalogResult {
 const EMPTY_RESULT: CatalogResult = { errors: {} };
 
 function CatalogList({ label, names }: { label: string; names?: string[] }) {
+  const { t } = useLanguage();
   if (!names) return null;
   return (
     <div>
@@ -28,7 +30,7 @@ function CatalogList({ label, names }: { label: string; names?: string[] }) {
       </p>
       {names.length === 0 ? (
         <p className="mt-1 text-xs text-amber-400/90">
-          No data yet — a new directory may still be loading. Retry shortly.
+          {t('probe.noDataYet')}
         </p>
       ) : (
         <p className="mt-1 truncate text-xs text-neutral-500" title={names.join(', ')}>
@@ -49,6 +51,7 @@ function DirectorySlot({
   config: ServerConfig;
   initialDirectory: string;
 }) {
+  const { t } = useLanguage();
   const [directory, setDirectory] = useState(initialDirectory);
   const [result, setResult] = useState<CatalogResult>(EMPTY_RESULT);
   const [loading, setLoading] = useState(false);
@@ -78,14 +81,14 @@ function DirectorySlot({
 
   return (
     <div className="rounded-lg border border-neutral-800 bg-neutral-950 p-4">
-      <h3 className="mb-3 text-sm font-semibold text-neutral-200">Directory {label}</h3>
+      <h3 className="mb-3 text-sm font-semibold text-neutral-200">{t('probe.directoryLabel', { label })}</h3>
       <div className="flex gap-2">
         <input
           className="min-w-0 flex-1 rounded border border-neutral-700 bg-neutral-900 px-3 py-2 font-mono text-xs text-neutral-100 focus:border-neutral-500 focus:outline-none"
           value={directory}
           onChange={(e) => setDirectory(e.target.value)}
           spellCheck={false}
-          aria-label={`Directory ${label}`}
+          aria-label={t('probe.directoryLabel', { label })}
         />
         <button
           type="button"
@@ -93,7 +96,7 @@ function DirectorySlot({
           disabled={loading}
           className="shrink-0 rounded bg-neutral-100 px-3 py-2 text-xs font-medium text-neutral-900 hover:bg-white disabled:opacity-50"
         >
-          {loading ? 'Loading…' : 'Load catalogs'}
+          {loading ? t('common.loading') : t('probe.loadCatalogs')}
         </button>
       </div>
 
@@ -110,9 +113,9 @@ function DirectorySlot({
 
       {loaded && (
         <div className="mt-3 space-y-2">
-          <CatalogList label="Agents" names={result.agents} />
-          <CatalogList label="Models" names={result.models} />
-          <CatalogList label="Providers" names={result.providers} />
+          <CatalogList label={t('probe.agents')} names={result.agents} />
+          <CatalogList label={t('probe.models')} names={result.models} />
+          <CatalogList label={t('probe.providers')} names={result.providers} />
         </div>
       )}
     </div>
@@ -120,10 +123,11 @@ function DirectorySlot({
 }
 
 export function DirectoryProbe({ config }: { config: ServerConfig }) {
+  const { t } = useLanguage();
   return (
     <section>
       <h2 className="mb-3 text-sm font-semibold text-neutral-200">
-        Location check <span className="font-normal text-neutral-500">(one server, two directories)</span>
+        {t('probe.heading')} <span className="font-normal text-neutral-500">{t('probe.headingSub')}</span>
       </h2>
       <div className="grid gap-4 lg:grid-cols-2">
         <DirectorySlot

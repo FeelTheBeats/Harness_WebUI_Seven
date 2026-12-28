@@ -6,6 +6,7 @@
 
 import { useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 
+import { useLanguage } from '../../lib/LanguageContext';
 import { findLeaf, type PaneLeaf, type PaneNode, type PaneSplit } from '../../store/paneLayoutStore';
 
 interface SplitContainerProps {
@@ -56,6 +57,7 @@ function SplitPair({
   renderLeaf: (leaf: PaneLeaf) => ReactNode;
   onRatioChange: (splitId: string, ratio: number) => void;
 }) {
+  const { t } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const horizontal = split.direction === 'horizontal';
 
@@ -113,7 +115,7 @@ function SplitPair({
       <div
         role="separator"
         aria-orientation={horizontal ? 'vertical' : 'horizontal'}
-        aria-label={horizontal ? 'Resize panes horizontally' : 'Resize panes vertically'}
+        aria-label={horizontal ? t('split.resizeH') : t('split.resizeV')}
         onPointerDown={startDrag}
         className={
           horizontal

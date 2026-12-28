@@ -10,6 +10,8 @@ import { listSubdirectoryNames } from '../../api/fs';
 import { listSessions } from '../../api/sessions';
 import { directoryBaseName, normalizeAbsolutePath } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
+import { translate, type Language } from '../../lib/i18n';
+import { useLanguage } from '../../lib/LanguageContext';
 import {
   sessionBookmarks,
   useFavoriteSessionIds,
@@ -53,16 +55,16 @@ function joinDirectory(directory: string, name: string): string {
   return normalizeAbsolutePath(`${base}/${name}`);
 }
 
-/** 'just now' / '5m' / '3h' / date for older timestamps. */
-function formatRelativeTime(timestamp: number | undefined): string {
+/** Localized relative time: just-now / minutes / hours / date. */
+function formatRelativeTime(timestamp: number | undefined, language: Language): string {
   if (!timestamp) return '';
   const diffMs = Date.now() - timestamp;
-  if (diffMs < 60_000) return 'just now';
+  if (diffMs < 60_000) return translate(language, 'time.justNow');
   const diffMinutes = Math.floor(diffMs / 60_000);
-  if (diffMinutes < 60) return `${diffMinutes}m`;
+  if (diffMinutes < 60) return translate(language, 'time.minutes', { count: diffMinutes });
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `${diffHours}h`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
+  if (diffHours < 24) return translate(language, 'time.hours', { count: diffHours });
+  return new Date(timestamp).toLocaleDateString(language === 'cn' ? 'zh-CN' : 'en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -90,6 +92,7 @@ function SessionRow({
   onOpen: (sessionId: string) => void;
   onHighlight: (index: number) => void;
 }) {
+  const { t, language } = useLanguage();
   const bookmark = useSessionBookmark(session.id);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -114,7 +117,7 @@ function SessionRow({
         <button
           type="button"
           data-testid="session-browser-row"
-          aria-label={`Open session ${title}`}
+          aria-label={t('browser.openSessionAria', { title })}
           onClick={() => onOpen(session.id)}
           onMouseEnter={() => onHighlight(index)}
           className="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-xs"
@@ -125,7 +128,7 @@ function SessionRow({
           </span>
           {session.parentID && (
             <span className="shrink-0 rounded border border-neutral-700 px-1 text-[10px] leading-tight text-neutral-400">
-              child
+              {t('browser.child')}
             </span>
           )}
           {bookmark.note && (
@@ -144,17 +147,17 @@ function SessionRow({
           {updated && (
             <span
               className="shrink-0 text-[11px] text-neutral-500"
-              title={new Date(updated).toLocaleString()}
+              title={new Date(updated).toLocaleString(language === 'cn' ? 'zh-CN' : 'en-US')}
             >
-              {formatRelativeTime(updated)}
+              {formatRelativeTime(updated, language)}
             </span>
           )}
         </button>
         <button
           type="button"
           data-testid="session-browser-fav"
-          aria-label={bookmark.favorite ? '取消收藏' : '收藏'}
-          title={bookmark.favorite ? '取消收藏' : '收藏'}
+          aria-label={bookmark.favorite ? t('browser.unfavorite') : t('browser.favorite')}
+          title={bookmark.favorite ? t('browser.unfavorite') : t('browser.favorite')}
           onClick={() => sessionBookmarks.toggleFavorite(session.id)}
           className={`shrink-0 rounded px-1.5 text-sm leading-none ${
             bookmark.favorite ? 'text-amber-400' : 'text-neutral-600 hover:text-amber-300'
@@ -165,8 +168,8 @@ function SessionRow({
         <button
           type="button"
           data-testid="session-browser-note-btn"
-          aria-label="编辑备注"
-          title="编辑备注"
+          aria-label={t('browser.editNote')}
+          title={t('browser.editNote')}
           onClick={() => {
             setDraft(bookmark.note ?? '');
             setEditing(true);
@@ -186,8 +189,8 @@ function SessionRow({
               if (e.key === 'Enter') saveNote();
               else if (e.key === 'Escape') setEditing(false);
             }}
-            placeholder="备注（回车保存，Esc 取消）…"
-            aria-label="Session note"
+            placeholder={t('browser.notePlaceholder')}
+            aria-label={t('browser.noteAria')}
             data-testid="session-browser-note-input"
             className="min-w-0 flex-1 truncate rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-100 focus:border-amber-600 focus:outline-none"
           />
@@ -197,7 +200,7 @@ function SessionRow({
             onClick={saveNote}
             className="shrink-0 rounded bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-900 hover:bg-white"
           >
-            保存
+            {t('common.save')}
           </button>
         </div>
       )}
@@ -207,6 +210,7 @@ function SessionRow({
 
 export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserProps>(
   function SessionBrowser({ cfg, directory, onOpen, onCd, onStartNew, onFocusDirectory }, ref) {
+  const { t } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const navActiveRef = useRef(false);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
@@ -439,13 +443,15 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
       const session = visibleSessions[index1Based - 1];
       if (!session) return null;
       const nowFav = sessionBookmarks.toggleFavorite(session.id);
-      return `${nowFav ? '★' : '☆'} ${nowFav ? '已收藏' : '已取消收藏'} #${index1Based} ${sessionTitle(session)}`;
+      return `${nowFav ? '★' : '☆'} ${t(nowFav ? 'browser.favorited' : 'browser.unfavorited')} #${index1Based} ${sessionTitle(session)}`;
     },
     setNoteByIndex: (index1Based, note) => {
       const session = visibleSessions[index1Based - 1];
       if (!session) return null;
       sessionBookmarks.setNote(session.id, note);
-      return note.trim() ? `备注 #${index1Based}: ${note.trim()}` : `备注 #${index1Based} 已清除`;
+      return note.trim()
+        ? t('browser.noteSet', { n: index1Based, note: note.trim() })
+        : t('browser.noteCleared', { n: index1Based });
     },
     focus: () => containerRef.current?.focus(),
   }));
@@ -458,20 +464,20 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
       data-testid="session-browser"
       tabIndex={0}
       role="region"
-      aria-label={`Sessions in ${directory}`}
+      aria-label={t('browser.sessionsInAria', { directory })}
       onKeyDown={handleKeyDown}
       className="max-h-[46%] space-y-1 overflow-y-auto bg-neutral-950 px-3 py-2 text-neutral-200 outline-none focus:ring-1 focus:ring-inset focus:ring-neutral-700"
     >
       <div className="flex items-center gap-2 px-1 pb-1">
         <span className="min-w-0 flex-1 truncate text-xs font-medium" title={directory}>
-          Sessions in {basename}
+          {t('browser.sessionsIn', { name: basename })}
         </span>
         {!loading && <span className="shrink-0 text-[11px] text-neutral-500">({sessions.length})</span>}
         <button
           type="button"
           data-testid="session-browser-favfilter"
           aria-pressed={favOnly}
-          title="只看本页收藏的会话"
+          title={t('browser.favOnlyTitle')}
           onClick={() => {
             setFavOnly((v) => !v);
             setHighlight(0);
@@ -483,13 +489,13 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
               : 'border-neutral-700 text-neutral-400 hover:text-neutral-200'
           }`}
         >
-          {favOnly ? '★' : '☆'} 收藏
+          {favOnly ? '★' : '☆'} {t('browser.favorites')}
         </button>
         <button
           type="button"
           data-testid="session-browser-children-toggle"
           aria-pressed={showChildren}
-          title="显示子会话"
+          title={t('browser.childrenTitle')}
           onClick={() => {
             setShowChildren((v) => !v);
             setCursorState({ directory, stack: [] });
@@ -502,14 +508,14 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
               : 'border-neutral-700 text-neutral-400 hover:text-neutral-200'
           }`}
         >
-          含子会话
+          {t('browser.includeChildren')}
         </button>
         {/* Pager lives in the header so its position never moves between pages. */}
         <span className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             data-testid="session-browser-prev"
-            aria-label="Previous page"
+            aria-label={t('browser.prevPage')}
             disabled={pageIndex === 0 || loading}
             onClick={goPrevPage}
             className="rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] leading-tight text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
@@ -520,8 +526,8 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
             value={pageInput}
             data-testid="session-browser-page"
             inputMode="numeric"
-            aria-label="Page number"
-            title="输入页码后回车跳转"
+            aria-label={t('browser.pageNumberAria')}
+            title={t('browser.pageTitle')}
             onChange={(e) => setPageInput(e.target.value.replace(/^\D+/g, '').slice(0, 4))}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void jumpToPage(Number(pageInput));
@@ -532,7 +538,7 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
           <button
             type="button"
             data-testid="session-browser-next"
-            aria-label="Next page"
+            aria-label={t('browser.nextPage')}
             disabled={!nextCursor || sessions.length < PAGE_SIZE || loading}
             onClick={goNextPage}
             className="rounded border border-neutral-700 px-1.5 py-0.5 text-[11px] leading-tight text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
@@ -545,14 +551,14 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
       <button
         type="button"
         data-testid="session-browser-new"
-        aria-label="New session here"
+        aria-label={t('browser.newHereAria')}
         onClick={onStartNew}
         className="w-full rounded bg-neutral-800 px-3 py-2 text-left text-sm font-medium text-neutral-100 hover:bg-neutral-700"
       >
-        ＋ New session here
+        {t('browser.newHere')}
       </button>
 
-      {loading && <p className="px-1 py-1 text-xs text-neutral-500">Loading sessions…</p>}
+      {loading && <p className="px-1 py-1 text-xs text-neutral-500">{t('browser.loadingSessions')}</p>}
 
       {error && (
         <p className="px-1 py-1 text-xs text-red-400" role="alert">
@@ -563,12 +569,12 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
       {!loading &&
         !error &&
         sessions.length === 0 && (
-          <p className="px-1 py-1 text-xs text-neutral-500">No sessions in this directory yet.</p>
+          <p className="px-1 py-1 text-xs text-neutral-500">{t('browser.noSessions')}</p>
         )}
 
       {!loading && !error && favOnly && sessions.length > 0 && visibleSessions.length === 0 && (
         <p className="px-1 py-1 text-xs text-neutral-500">
-          本页没有收藏的会话 — 在其他页按 ☆ 收藏，或切到看板模式看全部收藏
+          {t('browser.noFavoritesOnPage')}
         </p>
       )}
 
@@ -593,13 +599,13 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
       {subdirs.length > 0 && (
         <div className="space-y-0.5 border-t border-neutral-900 pt-1">
           {subdirs.map((row) => {
-            const label = `${row.count} ${row.count === 1 ? 'session' : 'sessions'}`;
+            const label = t(row.count === 1 ? 'browser.subdirOne' : 'browser.subdirMany', { count: row.count });
             return (
               <button
                 key={row.name}
                 type="button"
                 data-testid="session-browser-subdir"
-                aria-label={`Change directory to ${row.name}`}
+                aria-label={t('browser.changeDirAria', { name: row.name })}
                 onClick={() => onCd(joinDirectory(directory, row.name))}
                 className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-neutral-300 hover:bg-neutral-900"
               >

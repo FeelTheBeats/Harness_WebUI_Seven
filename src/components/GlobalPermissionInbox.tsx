@@ -7,10 +7,12 @@ import type { PermissionRequest } from '@opencode/client/promise';
 
 import { replyToPermission, type PermissionDecision } from '../api/permissions';
 import type { ServerConfig } from '../lib/connection';
+import { useLanguage } from '../lib/LanguageContext';
 import { permissionStore, useAllPendingPermissions } from '../store/permissionStore';
 import { useSessionMeta } from '../store/sessionStore';
 
 function InboxRow({ cfg, request }: { cfg: ServerConfig; request: PermissionRequest }) {
+  const { t } = useLanguage();
   const meta = useSessionMeta(request.sessionID);
   const [busy, setBusy] = useState(false);
 
@@ -41,7 +43,7 @@ function InboxRow({ cfg, request }: { cfg: ServerConfig; request: PermissionRequ
         onClick={() => void reply('once')}
         className="rounded bg-amber-500 px-2 py-1 text-[11px] font-medium text-neutral-950 hover:bg-amber-400 disabled:opacity-50"
       >
-        Once
+        {t('permission.once')}
       </button>
       <button
         type="button"
@@ -49,7 +51,7 @@ function InboxRow({ cfg, request }: { cfg: ServerConfig; request: PermissionRequ
         onClick={() => void reply('always')}
         className="rounded border border-amber-700 px-2 py-1 text-[11px] text-amber-300 hover:bg-amber-950 disabled:opacity-50"
       >
-        Always
+        {t('permission.always')}
       </button>
       <button
         type="button"
@@ -57,19 +59,20 @@ function InboxRow({ cfg, request }: { cfg: ServerConfig; request: PermissionRequ
         onClick={() => void reply('reject')}
         className="rounded border border-red-800 px-2 py-1 text-[11px] text-red-300 hover:bg-red-950 disabled:opacity-50"
       >
-        Reject
+        {t('permission.reject')}
       </button>
     </li>
   );
 }
 
 export function GlobalPermissionInbox({ cfg }: { cfg: ServerConfig }) {
+  const { t } = useLanguage();
   const pending = useAllPendingPermissions();
   if (pending.length === 0) return null;
   return (
     <section className="rounded-lg border border-amber-900 bg-neutral-950 p-3">
       <h2 className="mb-2 text-xs font-semibold text-amber-200">
-        Needs your approval ({pending.length})
+        {t('inbox.title', { count: pending.length })}
       </h2>
       <ul className="space-y-1.5">
         {pending.map((request) => (

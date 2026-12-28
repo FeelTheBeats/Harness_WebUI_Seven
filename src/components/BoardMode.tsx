@@ -8,6 +8,8 @@ import { listSessions } from '../api/sessions';
 import { listProjects } from '../api/server';
 import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
+import { translate, type Language } from '../lib/i18n';
+import { useLanguage } from '../lib/LanguageContext';
 import { sessionBookmarks, useFavoriteSessionIds, useSessionBookmark } from '../store/sessionBookmarks';
 import { useSessionMeta } from '../store/sessionStore';
 
@@ -22,16 +24,16 @@ interface DirectoryGroup {
   sessions: SessionInfo[];
 }
 
-/** 'just now' / '5m' / '3h' / date for older timestamps. */
-function formatRelativeTime(timestamp: number | undefined): string {
+/** Localized relative time: just-now / minutes / hours / date. */
+function formatRelativeTime(timestamp: number | undefined, language: Language): string {
   if (!timestamp) return '';
   const diffMs = Date.now() - timestamp;
-  if (diffMs < 60_000) return 'just now';
+  if (diffMs < 60_000) return translate(language, 'time.justNow');
   const diffMinutes = Math.floor(diffMs / 60_000);
-  if (diffMinutes < 60) return `${diffMinutes}m`;
+  if (diffMinutes < 60) return translate(language, 'time.minutes', { count: diffMinutes });
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `${diffHours}h`;
-  return new Date(timestamp).toLocaleDateString(undefined, {
+  if (diffHours < 24) return translate(language, 'time.hours', { count: diffHours });
+  return new Date(timestamp).toLocaleDateString(language === 'cn' ? 'zh-CN' : 'en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -60,6 +62,7 @@ function SessionCard({
   directory: string;
   onOpenSession: (session: SessionInfo) => void;
 }) {
+  const { t, language } = useLanguage();
   const meta = useSessionMeta(session.id);
   const bookmark = useSessionBookmark(session.id);
   const [editingNote, setEditingNote] = useState(false);
@@ -70,7 +73,7 @@ function SessionCard({
   const sessionDirectory = session.location?.directory ?? directory;
   const agentModel = [session.agent, session.model?.id].filter(Boolean).join(' · ');
   const updated = sessionTimestamp(session) || undefined;
-  const metaRow = [agentModel, updated ? formatRelativeTime(updated) : '']
+  const metaRow = [agentModel, updated ? formatRelativeTime(updated, language) : '']
     .filter(Boolean)
     .join(' · ');
 
@@ -112,7 +115,7 @@ function SessionCard({
           )}
           {session.parentID && (
             <span className="shrink-0 rounded border border-neutral-700 px-1 text-[10px] leading-tight text-neutral-400">
-              child
+              {t('browser.child')}
             </span>
           )}
         </span>
@@ -129,7 +132,7 @@ function SessionCard({
         )}
         {bookmark.note && (
           <span className="mt-1 block truncate text-xs italic text-amber-300/90" title={bookmark.note}>
-            备注：{bookmark.note}
+            {t('board.notePrefix', { note: bookmark.note })}
           </span>
         )}
       </button>
@@ -137,8 +140,8 @@ function SessionCard({
       <button
         type="button"
         data-testid="session-fav"
-        aria-label={bookmark.favorite ? '取消收藏' : '收藏'}
-        title={bookmark.favorite ? '取消收藏' : '收藏'}
+        aria-label={bookmark.favorite ? t('browser.unfavorite') : t('browser.favorite')}
+        title={bookmark.favorite ? t('browser.unfavorite') : t('browser.favorite')}
         onClick={() => sessionBookmarks.toggleFavorite(session.id)}
         className={`absolute right-2 top-2 rounded px-1 text-base leading-none ${
           bookmark.favorite
@@ -153,8 +156,8 @@ function SessionCard({
         <button
           type="button"
           data-testid="session-note-btn"
-          aria-label="编辑备注"
-          title="编辑备注"
+          aria-label={t('browser.editNote')}
+          title={t('browser.editNote')}
           onClick={startEditNote}
           className="absolute bottom-2 right-2 rounded px-1 text-xs leading-none text-neutral-500 hover:text-neutral-200"
         >
@@ -172,8 +175,8 @@ function SessionCard({
               if (e.key === 'Enter') saveNote();
               else if (e.key === 'Escape') setEditingNote(false);
             }}
-            placeholder="写个备注，回车保存…"
-            aria-label="Session note"
+            placeholder={t('board.notePlaceholder')}
+            aria-label={t('browser.noteAria')}
             data-testid="session-note-input"
             className="min-w-0 flex-1 truncate rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-100 focus:border-amber-600 focus:outline-none"
           />
@@ -183,14 +186,14 @@ function SessionCard({
             onClick={saveNote}
             className="shrink-0 rounded bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-900 hover:bg-white"
           >
-            保存
+            {t('common.save')}
           </button>
           <button
             type="button"
             onClick={() => setEditingNote(false)}
             className="shrink-0 rounded border border-neutral-700 px-2 py-1 text-[11px] text-neutral-300 hover:bg-neutral-900"
           >
-            取消
+            {t('common.cancel')}
           </button>
         </div>
       )}
@@ -199,6 +202,7 @@ function SessionCard({
 }
 
 export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardModeProps) {
+  const { t } = useLanguage();
   const [groups, setGroups] = useState<DirectoryGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<DisplayError | null>(null);
@@ -315,8 +319,8 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
           type="text"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="搜索会话（标题/目录/模型/备注）…"
-          aria-label="搜索会话"
+          placeholder={t('board.searchPlaceholder')}
+          aria-label={t('board.searchAria')}
           className="min-w-0 flex-1 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 shadow-sm placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
         />
         <button
@@ -324,32 +328,32 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
           data-testid="board-fav-filter"
           aria-pressed={favOnly}
           onClick={() => setFavOnly((v) => !v)}
-          title="只看收藏的会话"
+          title={t('board.favOnlyTitle')}
           className={
             favOnly
               ? 'shrink-0 rounded-full border border-amber-600 bg-amber-950/40 px-3 py-2 text-xs font-medium text-amber-300'
               : 'shrink-0 rounded-full border border-neutral-700 px-3 py-2 text-xs text-neutral-400 hover:bg-neutral-900'
           }
         >
-          ★ 只看收藏
+          {t('board.favOnly')}
         </button>
         <button
           type="button"
           data-testid="board-children-toggle"
           aria-pressed={showChildren}
           onClick={() => setShowChildren((v) => !v)}
-          title="显示子会话"
+          title={t('browser.childrenTitle')}
           className={
             showChildren
               ? 'shrink-0 rounded-full border border-amber-600 bg-amber-950/40 px-3 py-2 text-xs font-medium text-amber-300'
               : 'shrink-0 rounded-full border border-neutral-700 px-3 py-2 text-xs text-neutral-400 hover:bg-neutral-900'
           }
         >
-          含子会话
+          {t('browser.includeChildren')}
         </button>
       </div>
 
-      {loading && <p className="text-sm text-neutral-500">Loading sessions…</p>}
+      {loading && <p className="text-sm text-neutral-500">{t('browser.loadingSessions')}</p>}
 
       {!loading && error && (
         <div
@@ -363,16 +367,14 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
             onClick={() => setRetryNonce((nonce) => nonce + 1)}
             className="mt-2 rounded border border-neutral-700 px-3 py-1 text-xs text-neutral-300 hover:bg-neutral-900"
           >
-            Retry
+            {t('common.retry')}
           </button>
         </div>
       )}
 
       {!loading && !error && !hasVisibleSessions && (
         <p className="text-sm text-neutral-500">
-          {favOnly
-            ? '还没有收藏的会话 — 点卡片右上角 ☆ 收藏后会出现在这里'
-            : '还没有会话 — 切到极客模式用 cd 选目录后输入消息创建'}
+          {favOnly ? t('board.noFavorites') : t('board.noSessions')}
         </p>
       )}
 

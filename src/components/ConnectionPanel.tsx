@@ -5,8 +5,9 @@
 import type { ServerInfo } from '@opencode/client/promise';
 
 import type { DisplayError } from '../api/errors';
-import type { ConnectionStatus } from '../hooks/useServerConnection';
+import type { AutofillNote, ConnectionStatus } from '../hooks/useServerConnection';
 import type { ServerConfig } from '../lib/connection';
+import { useLanguage } from '../lib/LanguageContext';
 
 interface ConnectionPanelProps {
   draft: ServerConfig;
@@ -17,17 +18,10 @@ interface ConnectionPanelProps {
   status: ConnectionStatus;
   serverInfo: ServerInfo | null;
   error: DisplayError | null;
-  autofillNote?: string | null;
+  autofillNote?: AutofillNote;
   themeMode?: 'dark' | 'light';
   onToggleTheme?: () => void;
 }
-
-const STATUS_LABEL: Record<ConnectionStatus, string> = {
-  disconnected: 'Not connected',
-  connecting: 'Connecting…',
-  connected: 'Connected',
-  error: 'Connection failed',
-};
 
 export function ConnectionPanel({
   draft,
@@ -42,6 +36,13 @@ export function ConnectionPanel({
   themeMode,
   onToggleTheme,
 }: ConnectionPanelProps) {
+  const { t } = useLanguage();
+  const STATUS_LABEL: Record<ConnectionStatus, string> = {
+    disconnected: t('connection.statusDisconnected'),
+    connecting: t('connection.statusConnecting'),
+    connected: t('connection.statusConnected'),
+    error: t('connection.statusFailed'),
+  };
   const inputClass =
     'w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
   const url = displayUrl ?? draft.baseUrl;
@@ -53,7 +54,7 @@ export function ConnectionPanel({
         : status === 'connecting'
           ? 'animate-pulse bg-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.9)]'
           : 'bg-neutral-600';
-  const showNote = autofillNote?.includes('unavailable');
+  const showNote = autofillNote === 'unavailable';
 
   return (
     <section className="glass-panel rounded-2xl px-4 py-3 shadow-lg">
@@ -70,7 +71,7 @@ export function ConnectionPanel({
             href={url}
             target="_blank"
             rel="noreferrer"
-            title={`${url} (server) — username ${draft.username || 'opencode'}`}
+            title={t('connection.serverTitle', { url, username: draft.username || 'opencode' })}
             className="truncate font-mono text-xs text-neutral-400 underline-offset-2 hover:text-neutral-200 hover:underline"
           >
             {url}
@@ -81,14 +82,14 @@ export function ConnectionPanel({
           <button
             type="button"
             onClick={onToggleTheme}
-            title={themeMode === 'dark' ? 'Switch to light theme (Alt+L)' : 'Switch to dark theme (Alt+L)'}
-            aria-label={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={themeMode === 'dark' ? t('connection.switchToLightTitle') : t('connection.switchToDarkTitle')}
+            aria-label={themeMode === 'dark' ? t('connection.switchToLight') : t('connection.switchToDark')}
             className="shrink-0 rounded-full border border-neutral-700 px-2.5 py-1 text-[11px] text-neutral-300 shadow-sm hover:bg-neutral-900"
           >
-            {themeMode === 'dark' ? '☀ Light' : '☾ Dark'}
+            {themeMode === 'dark' ? t('connection.themeLight') : t('connection.themeDark')}
           </button>
         )}
-        {showNote && <span className="text-[11px] text-amber-400/90">{autofillNote}</span>}
+        {showNote && <span className="text-[11px] text-amber-400/90">{t('connection.autofillUnavailable')}</span>}
         {error && (
           <span className="w-full text-xs text-red-400" title={error.hint ?? undefined}>
             {error.title}
@@ -99,12 +100,12 @@ export function ConnectionPanel({
 
       <details className="group mt-2">
         <summary className="cursor-pointer text-[11px] text-neutral-500 hover:text-neutral-300">
-          Manual connection settings
+          {t('connection.manualSettings')}
         </summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="block sm:col-span-2">
             <span className="mb-1 block text-xs text-neutral-400">
-              Base URL <span className="text-neutral-600">(service mode port: `opencode service status`)</span>
+              {t('connection.baseUrl')} <span className="text-neutral-600">{t('connection.baseUrlHint')}</span>
             </span>
             <input
               className={inputClass}
@@ -115,7 +116,7 @@ export function ConnectionPanel({
             />
           </label>
           <label className="block">
-            <span className="mb-1 block text-xs text-neutral-400">Username</span>
+            <span className="mb-1 block text-xs text-neutral-400">{t('connection.username')}</span>
             <input
               className={inputClass}
               value={draft.username}
@@ -125,7 +126,7 @@ export function ConnectionPanel({
           </label>
           <label className="block">
             <span className="mb-1 block text-xs text-neutral-400">
-              Password <span className="text-neutral-600">(stored only in this browser)</span>
+              {t('connection.password')} <span className="text-neutral-600">{t('connection.passwordHint')}</span>
             </span>
             <input
               className={inputClass}
@@ -145,22 +146,20 @@ export function ConnectionPanel({
             disabled={status === 'connecting'}
             className="rounded bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-900 hover:bg-white disabled:opacity-50"
           >
-            {status === 'connecting' ? 'Connecting…' : 'Save & test connection'}
+            {status === 'connecting' ? t('connection.statusConnecting') : t('connection.saveTest')}
           </button>
           <button
             type="button"
             onClick={onDisconnect}
             className="rounded border border-neutral-700 px-4 py-2 text-sm text-neutral-300 hover:bg-neutral-900"
           >
-            Disconnect & clear
+            {t('connection.disconnectClear')}
           </button>
         </div>
 
         <p className="mt-3 text-xs leading-relaxed text-neutral-500">
-          Start a server with <code className="text-neutral-300">opencode serve --port 4096</code> or use
-          the shared background service (<code className="text-neutral-300">opencode service status</code>).
-          Localhost origins are allowed by default — no <code className="text-neutral-300">--cors</code> needed.
-          In dev mode the local service URL + password are auto-filled on open.
+          {t('connection.helpA')} <code className="text-neutral-300">opencode serve --port 4096</code> {t('connection.helpB')}
+          <code className="text-neutral-300">opencode service status</code>{t('connection.helpC')} <code className="text-neutral-300">--cors</code> {t('connection.helpD')}
         </p>
       </details>
     </section>
