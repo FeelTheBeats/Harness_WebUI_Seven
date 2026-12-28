@@ -8,6 +8,7 @@ import { listProjects } from '../api/server';
 import type { ServerConfig } from '../lib/connection';
 import {
   allLeaves,
+  MAX_PANES,
   paneLayoutStore,
   usePaneLayout,
   type PaneLeaf,
@@ -301,6 +302,7 @@ export function Dashboard({ cfg }: DashboardProps) {
         <ChatPane
           cfg={cfg}
           pane={leaf}
+          canSplit={leaves.length < MAX_PANES}
           onFocusDirectoryBar={focusDirectoryBar}
           isFocused={focusedPaneId === leaf.id}
           isFullscreen={fullscreenPaneId === leaf.id}
@@ -343,7 +345,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       : 'rounded-full px-3.5 py-1.5 text-xs text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100';
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <div
           role="tablist"
@@ -378,13 +380,28 @@ export function Dashboard({ cfg }: DashboardProps) {
             {t(leaves.length === 1 ? 'dashboard.paneOne' : 'dashboard.paneMany', { count: leaves.length })}
           </span>
         )}
+        {mode === 'geek' && leaves.length >= MAX_PANES && (
+          <span className="text-[11px] text-amber-400/80">{t('pane.maxPanes')}</span>
+        )}
         <span className="flex-1" />
         {mode === 'geek' && (
           <>
-            <button type="button" className={toolButton} onClick={() => splitFocused('horizontal')}>
+            <button
+              type="button"
+              className={`${toolButton} disabled:opacity-40`}
+              disabled={leaves.length >= MAX_PANES}
+              title={leaves.length >= MAX_PANES ? t('pane.maxPanes') : t('dashboard.splitRight')}
+              onClick={() => splitFocused('horizontal')}
+            >
               {t('dashboard.splitRight')}
             </button>
-            <button type="button" className={toolButton} onClick={() => splitFocused('vertical')}>
+            <button
+              type="button"
+              className={`${toolButton} disabled:opacity-40`}
+              disabled={leaves.length >= MAX_PANES}
+              title={leaves.length >= MAX_PANES ? t('pane.maxPanes') : t('dashboard.splitDown')}
+              onClick={() => splitFocused('vertical')}
+            >
               {t('dashboard.splitDown')}
             </button>
             <button
@@ -412,7 +429,7 @@ export function Dashboard({ cfg }: DashboardProps) {
           data-testid="dir-bar"
           className="flex items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-950/60 px-3 py-1.5 shadow-2xl"
         >
-          <span className="shrink-0 text-[11px] font-medium text-neutral-400">{t('dir.barTitle')}</span>
+          <span className="hidden shrink-0 text-[11px] font-medium text-neutral-400 sm:inline">{t('dir.barTitle')}</span>
           <div className="min-w-0 flex-1">
             <DirectoryField
               cfg={cfg}
@@ -438,7 +455,7 @@ export function Dashboard({ cfg }: DashboardProps) {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 items-stretch gap-3">
+      <div className="relative flex min-h-0 flex-1 items-stretch gap-3">
         {sidebarOpen ? (
           <SessionSidebar
             cfg={cfg}

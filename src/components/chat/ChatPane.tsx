@@ -24,6 +24,8 @@ import { useLanguage } from '../../lib/LanguageContext';
 interface ChatPaneProps {
   cfg: ServerConfig;
   pane: PaneLeaf;
+  /** False at the 6-pane cap — split buttons disabled. */
+  canSplit?: boolean;
   /** Focus the Dashboard-level directory bar input (path selection lives there, not in the pane). */
   onFocusDirectoryBar?: () => void;
   isFocused: boolean;
@@ -80,6 +82,7 @@ function formatLsColumns(names: string[]): string[] {
 export function ChatPane({
   cfg,
   pane,
+  canSplit = true,
   onFocusDirectoryBar,
   isFocused,
   isFullscreen,
@@ -326,7 +329,7 @@ export function ChatPane({
       className={`flex h-full w-full flex-col overflow-hidden bg-neutral-950 ${isFocused ? 'ring-2 ring-inset ring-emerald-600/70' : ''}`}
     >
       {/* Header */}
-      <div className="border-b border-neutral-700 px-3 py-2">
+      <div className="border-b border-neutral-700 px-3 py-1.5">
         <div className="flex items-center gap-2">
           <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot}`} />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-neutral-200" title={title}>
@@ -354,10 +357,22 @@ export function ChatPane({
               </button>
             </>
           )}
-          <button type="button" className={headerButtonClass} onClick={() => onSplit(pane.id, 'horizontal')} title={t('dashboard.splitRight')}>
+          <button
+            type="button"
+            className={`${headerButtonClass} disabled:opacity-40`}
+            disabled={!canSplit}
+            onClick={() => onSplit(pane.id, 'horizontal')}
+            title={canSplit ? t('dashboard.splitRight') : t('pane.maxPanes')}
+          >
             ⧉→
           </button>
-          <button type="button" className={headerButtonClass} onClick={() => onSplit(pane.id, 'vertical')} title={t('dashboard.splitDown')}>
+          <button
+            type="button"
+            className={`${headerButtonClass} disabled:opacity-40`}
+            disabled={!canSplit}
+            onClick={() => onSplit(pane.id, 'vertical')}
+            title={canSplit ? t('dashboard.splitDown') : t('pane.maxPanes')}
+          >
             ⧉↓
           </button>
           <button

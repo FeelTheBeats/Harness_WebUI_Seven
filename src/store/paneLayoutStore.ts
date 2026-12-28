@@ -22,6 +22,9 @@ export interface PaneSplit {
 
 export type PaneNode = PaneLeaf | PaneSplit;
 
+/** Hard cap on simultaneous panes (3 columns × 2 rows at most). */
+export const MAX_PANES = 6;
+
 const DEFAULT_DIRECTORY = '/root/Lab';
 // Panes persisted under the old default sit at '/root' unbound; migrate
 // only those untouched leaves (bound sessions keep their directory).
@@ -148,6 +151,7 @@ export function splitLeaf(
   direction: PaneSplit['direction'],
   newDirectory: string,
 ): { tree: PaneNode; newPaneId: string } {
+  if (leafCount(node) >= MAX_PANES) return { tree: node, newPaneId: '' };
   const result = splitLeafRecursive(node, paneId, direction, newDirectory);
   return { tree: result.node, newPaneId: result.newPaneId ?? '' };
 }
@@ -193,6 +197,16 @@ export function setLeafDirectory(
 
 export function resetLeafSession(node: PaneNode, paneId: string): PaneNode {
   return setLeafSession(node, paneId, null);
+}
+
+/** Drop trailing leaves (in traversal order) until the tree fits the cap. */
+export function pruneToMaxPanes(node: PaneNode): PaneNode {
+  if (leafCount(node) <= MAX_PANES) return node;
+  let tree = node;
+  for (const leaf of allLeaves(tree).slice(MAX_PANES)) {
+    tree = closeLeaf(tree, leaf.id);
+  }
+  return tree;
 }
 
 export function setSplitRatio(
@@ -352,8 +366,9 @@ export class PaneLayoutStore {
   private listeners = new Set<() => void>();
 
   constructor(initialTree?: PaneNode) {
-    this.tree =
-      initialTree ?? loadPersistedTree() ?? createDefaultTree(DEFAULT_DIRECTORY);
+    this.tree = pruneToMaxPanes(
+      initialTree ?? loadPersistedTree() ?? createDefaultTree(DEFAULT_DIRECTORY),
+    );
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -374,7 +389,7 @@ export class PaneLayoutStore {
 
   /** Replace the whole tree (used by the hook actions and layout restore). */
   replaceTree(node: PaneNode): void {
-    this.setTree(node);
+    this.setTree(pruneToMaxPanes(node));
   }
 
   splitLeaf(

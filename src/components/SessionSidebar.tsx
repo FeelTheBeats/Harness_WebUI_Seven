@@ -358,7 +358,7 @@ export function SessionSidebar({
   return (
     <aside
       data-testid="session-sidebar"
-      className="flex min-h-0 w-[300px] shrink-0 flex-col overflow-hidden rounded-2xl border border-neutral-700 bg-neutral-950/60 shadow-2xl"
+      className="flex min-h-0 w-[300px] shrink-0 flex-col overflow-hidden rounded-2xl border border-neutral-700 bg-neutral-950/60 shadow-2xl max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-40"
     >
       <div className="flex items-center gap-1.5 border-b border-neutral-700 px-3 py-2">
         <h2 className="text-xs font-semibold tracking-tight text-neutral-200">{t('sidebar.title')}</h2>

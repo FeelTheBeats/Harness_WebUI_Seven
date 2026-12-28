@@ -47,7 +47,7 @@ export function Composer({
   const { t } = useLanguage();
   const prefs = usePreferences();
   return (
-    <div className="border-t border-neutral-700 px-3 py-3">
+    <div className="border-t border-neutral-700 px-3 py-2">
       <textarea
         ref={registerTextarea}
         value={draft}
@@ -64,7 +64,7 @@ export function Composer({
             }
           }
         }}
-        rows={3}
+        rows={2}
         placeholder={
           catalogLoaded
             ? prefs.enterToSend

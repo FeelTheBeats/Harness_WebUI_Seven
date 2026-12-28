@@ -365,8 +365,8 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
 
   return (
     <div className="relative h-full">
-    <div ref={scrollRef} data-msg-list onScroll={handleScroll} className="h-full overflow-y-auto px-4 py-4">
-      <div className={`mx-auto w-full ${COLUMN_WIDTH_CLASS[prefs.messageColumnWidth]} space-y-4`}>
+    <div ref={scrollRef} data-msg-list onScroll={handleScroll} className="h-full overflow-y-auto px-4 py-3">
+      <div className={`mx-auto w-full ${COLUMN_WIDTH_CLASS[prefs.messageColumnWidth]} space-y-3`}>
       {hiddenCount > 0 && (
         <div className="flex justify-center">
           <button
