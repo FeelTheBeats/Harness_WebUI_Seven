@@ -313,7 +313,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       <GlobalPermissionInbox cfg={cfg} />
 
       {mode === 'board' ? (
-        <div className="min-h-[480px] flex-1 overflow-y-auto rounded-2xl border border-neutral-800/80 bg-neutral-950/50 p-4 shadow-2xl backdrop-blur">
+        <div className="min-h-[480px] flex-1 overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950/50 p-4 shadow-2xl backdrop-blur">
           <BoardMode
             cfg={cfg}
             additionalDirectories={leaves.map((leaf) => leaf.directory)}
@@ -321,7 +321,7 @@ export function Dashboard({ cfg }: DashboardProps) {
           />
         </div>
       ) : (
-        <div className="min-h-[480px] flex-1 rounded-2xl border border-neutral-800/80 bg-neutral-950/60 shadow-2xl">
+        <div className="min-h-[480px] flex-1 rounded-2xl border border-neutral-700 bg-neutral-950/60 shadow-2xl">
           <SplitContainer
             node={layout.tree}
             renderLeaf={renderLeaf}

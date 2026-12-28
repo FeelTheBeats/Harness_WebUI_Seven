@@ -62,7 +62,7 @@ export function ProjectsPanel({ config }: ProjectsPanelProps) {
       )}
 
       {projects && projects.length > 0 && (
-        <ul className="divide-y divide-neutral-900">
+        <ul className="divide-y divide-neutral-800">
           {projects.map((project) => (
             <li key={project.id} className="py-2">
               <p className="text-sm text-neutral-200">

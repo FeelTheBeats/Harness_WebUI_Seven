@@ -17,7 +17,7 @@ export function TerminalLog({ lines, currentDirectory }: { lines: TerminalLine[]
     <div
       ref={ref}
       data-testid="terminal-log"
-      className="max-h-40 overflow-y-auto border-t border-neutral-900 px-3 py-1.5 font-mono text-[11px] leading-relaxed space-y-0.5"
+      className="max-h-40 overflow-y-auto border-t border-neutral-700 px-3 py-1.5 font-mono text-[11px] leading-relaxed space-y-0.5"
     >
       {lines.map((line) => {
         if (line.kind === 'cmd') {

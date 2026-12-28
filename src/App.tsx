@@ -53,7 +53,7 @@ function App() {
         )}
 
         {connected && activeConfig && (
-          <details className="rounded-lg border border-neutral-900 bg-neutral-950 p-4">
+          <details className="rounded-lg border border-neutral-700 bg-neutral-950 p-4">
             <summary className="cursor-pointer text-xs text-neutral-500">
               {t('app.diagnosticsSummary')}
             </summary>

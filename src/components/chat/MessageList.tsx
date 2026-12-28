@@ -2,7 +2,7 @@
 // User text is flat `text`; assistant bodies are content[] items
 // (text | reasoning | tool, tool state discriminated by `status`).
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   SessionMessageInfo,
   SessionMessageAssistant,
@@ -16,6 +16,7 @@ interface MessageListProps {
   liveText?: string;
   liveReasoning?: string;
   hasSession: boolean;
+  isBusy?: boolean;
 }
 
 function formatTime(ms: number, language: Language): string {
@@ -82,8 +83,29 @@ function ToolCard({ item }: { item: Extract<SessionMessageAssistant['content'][n
   );
 }
 
+function ReasoningBlock({ text }: { text: string }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="text-xs text-neutral-500">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex cursor-pointer items-center gap-1 select-none hover:text-neutral-300"
+      >
+        <span aria-hidden="true" className={`inline-block transition-transform ${open ? 'rotate-90' : ''}`}>
+          ▶
+        </span>
+        {t('messages.reasoning')}
+      </button>
+      {open && <div className="mt-1 whitespace-pre-wrap break-words italic">{text}</div>}
+    </div>
+  );
+}
+
 function AssistantMessage({ message }: { message: SessionMessageAssistant }) {
-  const { t, language } = useLanguage();
+  const { language } = useLanguage();
   return (
     <div className="space-y-2">
       <p className="text-[11px] text-neutral-600">
@@ -103,12 +125,11 @@ function AssistantMessage({ message }: { message: SessionMessageAssistant }) {
           );
         }
         if (item.type === 'reasoning') {
-          return (
-            <details key={i} className="text-xs text-neutral-500">
-              <summary className="cursor-pointer select-none">{t('messages.reasoning')}</summary>
-              <div className="mt-1 whitespace-pre-wrap break-words italic">{item.text}</div>
-            </details>
-          );
+          // Some providers return encrypted reasoning only: no delta events
+          // and the persisted text is empty. An expander for it opens
+          // nothing, so skip empty reasoning parts entirely.
+          if (!item.text.trim()) return null;
+          return <ReasoningBlock key={i} text={item.text} />;
         }
         return <ToolCard key={i} item={item} />;
       })}
@@ -210,7 +231,7 @@ function MessageRow({ message }: { message: SessionMessageInfo }) {
   }
 }
 
-export function MessageList({ messages, liveText, liveReasoning, hasSession }: MessageListProps) {
+export function MessageList({ messages, liveText, liveReasoning, hasSession, isBusy }: MessageListProps) {
   const { t } = useLanguage();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -234,6 +255,16 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession }: M
       {messages.map((message) => (
         <MessageRow key={message.id} message={message} />
       ))}
+      {isBusy && !liveText && !liveReasoning && (
+        <div data-testid="msg-waiting" className="flex items-center gap-2 text-xs text-neutral-500">
+          <span className="flex gap-1" aria-hidden="true">
+            <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-400" />
+            <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-400 [animation-delay:150ms]" />
+            <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-400 [animation-delay:300ms]" />
+          </span>
+          <span>{t('messages.waiting')}</span>
+        </div>
+      )}
       {liveReasoning && (
         <div className="whitespace-pre-wrap break-words text-xs italic text-neutral-500">
           {liveReasoning}

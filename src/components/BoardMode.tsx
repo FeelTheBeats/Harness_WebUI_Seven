@@ -89,7 +89,7 @@ function SessionCard({
   return (
     <div
       className={`relative rounded-2xl border bg-gradient-to-b from-neutral-900 to-neutral-950 shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-2xl ${
-        bookmark.favorite ? 'border-amber-700/60' : 'border-neutral-800'
+        bookmark.favorite ? 'border-amber-700/60' : 'border-neutral-700'
       }`}
     >
       <button

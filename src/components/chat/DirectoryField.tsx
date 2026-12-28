@@ -248,11 +248,11 @@ export function DirectoryField({
 
   return (
     <div className="relative">
-      <div className="flex items-center gap-1.5 rounded-xl border border-neutral-800 bg-neutral-900/70 px-2 shadow-inner transition-all focus-within:border-emerald-600 focus-within:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]">
+      <div className="flex items-center gap-1.5 rounded-xl border border-neutral-700 bg-neutral-900/70 px-2 shadow-inner transition-all focus-within:border-emerald-600 focus-within:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]">
         <span
           aria-hidden="true"
           title={directory}
-          className="max-w-56 shrink-0 truncate select-none font-mono text-[11px] font-semibold text-emerald-400"
+          className="max-w-40 shrink-0 truncate select-none font-mono text-[11px] font-semibold text-emerald-400"
         >
           {promptLabel} $
         </span>
@@ -274,6 +274,23 @@ export function DirectoryField({
           title={t('dir.title')}
           className="min-w-0 flex-1 truncate bg-transparent py-1 font-mono text-[11px] text-neutral-200 focus:outline-none"
         />
+        <div className="flex max-w-[42%] shrink-0 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {chips.map((chip) => (
+            <button
+              key={`${chip.label}:${chip.value}`}
+              type="button"
+              title={chip.title}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setText('');
+                if (chip.value !== directory) onCommitDirectory(chip.value);
+              }}
+              className="max-w-28 shrink-0 truncate rounded border border-neutral-700 bg-neutral-900/70 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400 hover:border-neutral-600 hover:text-neutral-200"
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
       </div>
       {commitError && (
         <p role="alert" className="mt-1 text-[11px] text-red-400">
@@ -281,23 +298,6 @@ export function DirectoryField({
         </p>
       )}
 
-      <div className="mt-1 flex flex-wrap gap-1">
-        {chips.map((chip) => (
-          <button
-            key={`${chip.label}:${chip.value}`}
-            type="button"
-            title={chip.title}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              setText('');
-              if (chip.value !== directory) onCommitDirectory(chip.value);
-            }}
-            className="rounded border border-neutral-800 bg-neutral-900/70 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400 hover:border-neutral-600 hover:text-neutral-200"
-          >
-            {chip.label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

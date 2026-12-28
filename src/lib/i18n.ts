@@ -118,6 +118,7 @@ const en = {
   'messages.noSession':
     'No session in this pane yet. Pick a recent session below, or type a message to start a new one in this directory.',
   'messages.noMessages': 'No messages yet.',
+  'messages.waiting': 'Generating…',
 
   // chat pane header + terminal commands
   'pane.diff': 'Diff',
@@ -339,6 +340,7 @@ const cn: Record<TranslationKey, string> = {
   'messages.noSession':
     '此窗格还没有会话。在下方选择一个最近会话，或输入消息在此目录新建会话。',
   'messages.noMessages': '暂无消息。',
+  'messages.waiting': '正在生成…',
 
   'pane.diff': '差异',
   'pane.new': '新建',

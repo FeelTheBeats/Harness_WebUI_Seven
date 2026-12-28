@@ -268,10 +268,10 @@ export function ChatPane({
 
   return (
     <div
-      className={`flex h-full w-full flex-col overflow-hidden bg-neutral-950 ${isFocused ? 'ring-1 ring-inset ring-neutral-700' : ''}`}
+      className={`flex h-full w-full flex-col overflow-hidden bg-neutral-950 ${isFocused ? 'ring-2 ring-inset ring-emerald-600/70' : ''}`}
     >
       {/* Header */}
-      <div className="space-y-1.5 border-b border-neutral-800 px-3 py-2">
+      <div className="space-y-1.5 border-b border-neutral-700 px-3 py-2">
         <div className="flex items-center gap-2">
           <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot}`} />
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-neutral-200" title={title}>
@@ -388,6 +388,7 @@ export function ChatPane({
           liveText={chat.view.liveText || undefined}
           liveReasoning={chat.view.liveReasoning || undefined}
           hasSession={pane.sessionId !== null}
+          isBusy={chat.busy}
         />
       </div>
 

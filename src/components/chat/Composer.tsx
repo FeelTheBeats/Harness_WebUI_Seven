@@ -45,7 +45,7 @@ export function Composer({
 }: ComposerProps) {
   const { t } = useLanguage();
   return (
-    <div className="border-t border-neutral-800 px-3 py-3">
+    <div className="border-t border-neutral-700 px-3 py-3">
       <textarea
         ref={registerTextarea}
         value={draft}

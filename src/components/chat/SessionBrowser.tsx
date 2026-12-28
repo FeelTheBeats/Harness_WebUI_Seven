@@ -107,10 +107,10 @@ function SessionRow({
 
   return (
     <div
-      className={`rounded-lg border-l-2 ${
+      className={`rounded-lg border border-l-2 ${
         highlighted
-          ? 'border-emerald-400 bg-neutral-800 shadow-sm'
-          : 'border-transparent hover:bg-neutral-900'
+          ? 'border-emerald-500 bg-neutral-800 shadow-sm'
+          : 'border-neutral-800 hover:bg-neutral-900'
       }`}
     >
       <div className="flex w-full items-center gap-1">
@@ -597,7 +597,7 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
       </div>
 
       {subdirs.length > 0 && (
-        <div className="space-y-0.5 border-t border-neutral-900 pt-1">
+        <div className="space-y-0.5 border-t border-neutral-700 pt-1">
           {subdirs.map((row) => {
             const label = t(row.count === 1 ? 'browser.subdirOne' : 'browser.subdirMany', { count: row.count });
             return (

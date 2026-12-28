@@ -132,6 +132,12 @@ export function applyServerEvent(event: OpenCodeEvent): void {
       }
       break;
     }
+    case 'session.execution.started': {
+      // The server emits no session.status busy/idle pair for an execution
+      // (verified against v2.6.7); execution.started is the busy signal.
+      if (sessionID) sessionStore.setStatus(sessionID, { type: 'busy' });
+      return;
+    }
     case 'session.execution.succeeded':
     case 'session.execution.failed':
     case 'session.execution.interrupted': {
