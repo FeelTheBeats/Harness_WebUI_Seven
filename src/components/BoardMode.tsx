@@ -23,6 +23,8 @@ export interface BoardModeProps {
   additionalDirectories?: string[]; // pane directories to include even if not recent projects
   /** Sessions currently bound in a pane (part of the Live definition). */
   openSessionIds?: ReadonlySet<string>;
+  /** Explicitly closed sessions: History-only unless running. */
+  closedSessionIds?: ReadonlySet<string>;
   onOpenSession: (session: SessionInfo) => void;
 }
 
@@ -214,7 +216,7 @@ function SessionCard({
   );
 }
 
-export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSession }: BoardModeProps) {
+export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSessionIds, onOpenSession }: BoardModeProps) {
   const { t } = useLanguage();
   const [groups, setGroups] = useState<DirectoryGroup[]>([]);
   const [loading, setLoading] = useState(true);
@@ -327,7 +329,9 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSe
     const favSet = new Set(favoriteIds);
     const cutoff = Date.now() - RECENT_WINDOW_MS;
     const isLive = (s: SessionInfo) =>
-      activeSet.has(s.id) || (openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff;
+      activeSet.has(s.id) ||
+      (((openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff) &&
+        !(closedSessionIds?.has(s.id) ?? false));
     return groups
       .map((group) => {
         let sessions = scope === 'live' ? group.sessions.filter(isLive) : group.sessions;
@@ -357,7 +361,7 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSe
         return { directory: group.directory, sessions };
       })
       .filter((group) => group.sessions.length > 0);
-  }, [groups, search, favOnly, favoriteIds, activeSet, openSessionIds, scope]);
+  }, [groups, search, favOnly, favoriteIds, activeSet, openSessionIds, closedSessionIds, scope]);
 
   const hasVisibleSessions = filteredGroups.length > 0;
 

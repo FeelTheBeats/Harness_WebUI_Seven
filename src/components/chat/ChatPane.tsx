@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { describeError } from '../../api/errors';
-import { deleteSession, forkSession } from '../../api/sessions';
+import { forkSession } from '../../api/sessions';
 import { listDirectoryEntries, listSubdirectoryNames } from '../../api/fs';
 import { parseCdCommand, parentDirectory, resolveDirectoryInput } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
@@ -138,8 +138,6 @@ export function ChatPane({
   const [showDiff, setShowDiff] = useState(false);
   const [errorDismissed, setErrorDismissed] = useState(false);
   const [forking, setForking] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sessionBrowserRef = useRef<SessionBrowserHandle | null>(null);
   // Latest executeTerminalCommand for the directory-bar delegation
@@ -373,32 +371,6 @@ export function ChatPane({
     }
   }
 
-  // Permanently delete the bound session (server-side), then unbind this
-  // pane. Unlike the ✕ pane close (or detach), the session is gone from
-  // every list and cannot be reopened.
-  async function handleDeleteSession() {
-    if (!pane.sessionId || deleting) return;
-    setDeleting(true);
-    try {
-      await deleteSession(cfg, pane.sessionId);
-      setShowDeleteConfirm(false);
-      chat.detachSession();
-    } catch (err) {
-      appendTerm('err', describeError(err).title);
-    } finally {
-      setDeleting(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!showDeleteConfirm) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !deleting) setShowDeleteConfirm(false);
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showDeleteConfirm, deleting]);
-
   function handleSend() {
     const trimmed = chat.draft.trim();
     const slashCmd = trimmed.startsWith('/') ? trimmed.slice(1) : trimmed;
@@ -502,16 +474,6 @@ export function ChatPane({
               </button>
               <button type="button" className={headerButtonClass} onClick={chat.detachSession}>
                 {t('pane.new')}
-              </button>
-              <button
-                type="button"
-                data-testid="delete-session"
-                disabled={deleting}
-                className="rounded border border-red-900 px-2 py-1 text-[11px] text-red-300 hover:bg-red-950 disabled:opacity-40"
-                onClick={() => setShowDeleteConfirm(true)}
-                title={t('pane.deleteSessionTitle')}
-              >
-                {t('pane.deleteSession')}
               </button>
             </>
           )}
@@ -636,63 +598,6 @@ export function ChatPane({
         catalogLoaded={chat.catalogLoaded}
       />
 
-      {showDeleteConfirm && pane.sessionId && (
-        <div
-          data-testid="delete-session-dialog"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !deleting) setShowDeleteConfirm(false);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t('pane.deleteSession')}
-            className="w-[min(420px,92vw)] rounded-2xl border border-neutral-700 bg-neutral-950 shadow-2xl"
-          >
-            <div className="flex items-center gap-2 border-b border-neutral-700 px-4 py-3">
-              <h2 className="text-sm font-semibold text-red-300">{t('pane.deleteSession')}</h2>
-              <span className="flex-1" />
-              <button
-                type="button"
-                autoFocus
-                disabled={deleting}
-                onClick={() => setShowDeleteConfirm(false)}
-                title={t('settings.close')}
-                aria-label={t('settings.close')}
-                className="shrink-0 rounded border border-neutral-700 px-2 py-0.5 text-xs text-neutral-300 hover:bg-neutral-800 hover:text-neutral-100 disabled:opacity-40"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="space-y-3 px-4 py-3">
-              <p className="truncate text-xs text-neutral-400" title={title}>
-                {title}
-              </p>
-              <p className="text-sm leading-relaxed text-neutral-300">{t('pane.deleteConfirm')}</p>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={() => setShowDeleteConfirm(false)}
-                  className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 hover:bg-neutral-800 disabled:opacity-40"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="delete-session-confirm"
-                  disabled={deleting}
-                  onClick={() => void handleDeleteSession()}
-                  className="rounded bg-red-900 px-3 py-1.5 text-xs font-medium text-red-100 hover:bg-red-800 disabled:opacity-40"
-                >
-                  {t('pane.deleteSession')}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -24,6 +24,8 @@ export interface SessionSidebarProps {
   projectDirectories?: string[];
   /** Sessions currently bound in a pane (shown with an "Open" badge). */
   openSessionIds?: ReadonlySet<string>;
+  /** Explicitly closed sessions: out of Live (unless running), in History. */
+  closedSessionIds?: ReadonlySet<string>;
   /** Session bound in the focused pane — the base for Alt+↑/↓ cycling. */
   currentSessionId?: string | null;
   onOpenSession: (session: SessionInfo) => void;
@@ -204,6 +206,7 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
     additionalDirectories = [],
     projectDirectories = [],
     openSessionIds,
+    closedSessionIds,
     currentSessionId,
     onOpenSession,
     onCollapse,
@@ -343,12 +346,14 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
     const cutoff = Date.now() - RECENT_WINDOW_MS;
     const isLive = (s: SessionInfo) =>
       !s.parentID &&
-      (activeSet.has(s.id) || (openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff);
+      (activeSet.has(s.id) ||
+        (((openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff) &&
+          !(closedSessionIds?.has(s.id) ?? false)));
     const fromHistory = sessions.filter(isLive);
     const known = new Set(fromHistory.map((s) => s.id));
     const extras = Object.values(extraSessions).filter((s) => isLive(s) && !known.has(s.id));
     return [...fromHistory, ...extras].sort((a, b) => sessionTimestamp(b) - sessionTimestamp(a));
-  }, [sessions, extraSessions, activeSet, openSessionIds]);
+  }, [sessions, extraSessions, activeSet, openSessionIds, closedSessionIds]);
 
   const liveList = useMemo(() => liveAll.filter(matchesQuery), [liveAll, matchesQuery]);
 

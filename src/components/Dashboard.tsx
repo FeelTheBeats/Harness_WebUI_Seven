@@ -8,11 +8,13 @@ import { listProjects } from '../api/server';
 import type { ServerConfig } from '../lib/connection';
 import {
   allLeaves,
+  findLeaf,
   MAX_PANES,
   paneLayoutStore,
   usePaneLayout,
   type PaneLeaf,
 } from '../store/paneLayoutStore';
+import { persistClosedSessionIds, readClosedSessionIds } from '../lib/closedSessions';
 import { translateStored } from '../lib/i18n';
 import { useLanguage } from '../lib/LanguageContext';
 import { getPreferences } from '../lib/preferences';
@@ -45,6 +47,29 @@ export function Dashboard({ cfg }: DashboardProps) {
   const [autoFocusPaneId, setAutoFocusPaneId] = useState<string | null>(null);
   const paneActionsRef = useRef(new Map<string, PaneActions>());
   const sidebarRef = useRef<SessionSidebarHandle | null>(null);
+
+  // Explicitly closed sessions leave Live lists until reopened.
+  const [closedSessionIds, setClosedSessionIds] = useState<ReadonlySet<string>>(() =>
+    readClosedSessionIds(),
+  );
+  const markSessionClosed = useCallback((id: string) => {
+    setClosedSessionIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      persistClosedSessionIds(next);
+      return next;
+    });
+  }, []);
+  const markSessionOpened = useCallback((id: string) => {
+    setClosedSessionIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      persistClosedSessionIds(next);
+      return next;
+    });
+  }, []);
 
   const [mode, setMode] = useState<DashboardMode>(() => {
     try {
@@ -302,16 +327,22 @@ export function Dashboard({ cfg }: DashboardProps) {
 
   const handleSessionChange = useCallback(
     (paneId: string, sessionId: string | null) => {
+      const previous = findLeaf(layout.tree, paneId)?.sessionId ?? null;
+      if (sessionId) markSessionOpened(sessionId);
+      else if (previous) markSessionClosed(previous);
       layout.setLeafSession(paneId, sessionId);
     },
-    [layout],
+    [layout, markSessionOpened, markSessionClosed],
   );
 
   const handleDirectoryChange = useCallback(
     (paneId: string, directory: string) => {
+      // setLeafDirectory unbinds the session — that counts as closing it.
+      const previous = findLeaf(layout.tree, paneId)?.sessionId ?? null;
+      if (previous) markSessionClosed(previous);
       layout.setLeafDirectory(paneId, directory);
     },
-    [layout],
+    [layout, markSessionClosed],
   );
 
   // Board mode: open a session card into the focused pane (geek view).
@@ -324,20 +355,23 @@ export function Dashboard({ cfg }: DashboardProps) {
         layout.setLeafDirectory(target.id, dir);
       }
       layout.setLeafSession(target.id, session.id);
+      markSessionOpened(session.id);
       setFocusedPaneId(target.id);
       setAutoFocusPaneId(target.id);
       setFullscreenPaneId(null);
       setMode('geek');
     },
-    [focusedPaneId, layout, leaves],
+    [focusedPaneId, layout, leaves, markSessionOpened],
   );
 
   const handleClosePane = useCallback(
     (paneId: string) => {
+      const closing = findLeaf(layout.tree, paneId)?.sessionId ?? null;
+      if (closing) markSessionClosed(closing);
       layout.closeLeaf(paneId);
       if (fullscreenPaneId === paneId) setFullscreenPaneId(null);
     },
-    [layout, fullscreenPaneId],
+    [layout, fullscreenPaneId, markSessionClosed],
   );
 
   // Side chat: open (or focus) the secondary session in its own pane,
@@ -346,6 +380,7 @@ export function Dashboard({ cfg }: DashboardProps) {
     (fromPaneId: string, secondarySessionId: string | null) => {
       const from = leaves.find((leaf) => leaf.id === fromPaneId);
       if (!from) return;
+      if (secondarySessionId) markSessionOpened(secondarySessionId);
       if (secondarySessionId) {
         const existing = leaves.find((leaf) => leaf.sessionId === secondarySessionId);
         if (existing) {
@@ -369,7 +404,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       setMode('geek');
       requestAnimationFrame(() => paneActionsRef.current.get(result.newPaneId)?.focusComposer());
     },
-    [layout, leaves],
+    [layout, leaves, markSessionOpened],
   );
 
   const renderLeaf = useCallback(
@@ -558,6 +593,7 @@ export function Dashboard({ cfg }: DashboardProps) {
             additionalDirectories={leaves.map((leaf) => leaf.directory)}
             projectDirectories={recentDirectories}
             openSessionIds={openSessionIds}
+            closedSessionIds={closedSessionIds}
             currentSessionId={focusedLeaf?.sessionId ?? null}
             onOpenSession={enterSession}
             onCollapse={() => setSidebarOpen(false)}
@@ -582,6 +618,7 @@ export function Dashboard({ cfg }: DashboardProps) {
                 cfg={cfg}
                 additionalDirectories={leaves.map((leaf) => leaf.directory)}
                 openSessionIds={openSessionIds}
+                closedSessionIds={closedSessionIds}
                 onOpenSession={enterSession}
               />
             </div>
