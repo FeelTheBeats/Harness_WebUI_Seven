@@ -45,6 +45,7 @@ interface ChatPaneProps {
  */
 export interface PaneActions {
   focusTerminal: () => void;
+  focusComposer: () => void;
   createSessionHere: () => void;
   runTerminalCommand: (raw: string) => boolean;
   logCommand: (raw: string) => void;
@@ -128,6 +129,88 @@ export function ChatPane({
   const appendTerm = (kind: TerminalLine['kind'], text: string) => {
     terminalStore.append(pane.id, kind, text);
   };
+
+  // ---- Secondary side conversation: an independent session (a fork of
+  // the main conversation, created on first open) so quick questions can
+  // be asked while the main session is still running. Keyed by main
+  // session id so each conversation keeps its own secondary.
+  const [secondaryOpen, setSecondaryOpen] = useState(false);
+  const [secondarySessionId, setSecondarySessionId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(`seven.secondary.${pane.id}.${pane.sessionId ?? 'new'}`);
+    } catch {
+      return null;
+    }
+  });
+  const secondaryCreatingRef = useRef(false);
+  const secondaryTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const setSecondaryPersisted = useCallback(
+    (id: string | null, mainId: string | null) => {
+      setSecondarySessionId(id);
+      try {
+        const key = `seven.secondary.${pane.id}.${mainId ?? 'new'}`;
+        if (id) localStorage.setItem(key, id);
+        else localStorage.removeItem(key);
+      } catch {
+        // storage unavailable — secondary stays in-memory only
+      }
+    },
+    [pane.id],
+  );
+
+  const secondaryChat = useChatSession({
+    cfg,
+    paneId: `${pane.id}:secondary`,
+    directory: pane.directory,
+    sessionId: secondarySessionId,
+    onSessionChange: useCallback(
+      (_paneId: string, id: string | null) => {
+        setSecondaryPersisted(id, pane.sessionId);
+      },
+      [pane.sessionId, setSecondaryPersisted],
+    ),
+  });
+
+  // Load (or migrate from the unbound slot) the secondary belonging to
+  // the currently bound main session whenever it changes.
+  useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem(`seven.secondary.${pane.id}.${pane.sessionId ?? 'new'}`);
+      if (!stored && pane.sessionId) {
+        stored = localStorage.getItem(`seven.secondary.${pane.id}.new`);
+        if (stored) {
+          localStorage.setItem(`seven.secondary.${pane.id}.${pane.sessionId}`, stored);
+          localStorage.removeItem(`seven.secondary.${pane.id}.new`);
+        }
+      }
+    } catch {
+      stored = null;
+    }
+    setSecondarySessionId((prev) => (prev === stored ? prev : stored));
+  }, [pane.id, pane.sessionId]);
+
+  // First open with a bound main session: fork it as the secondary.
+  useEffect(() => {
+    if (!secondaryOpen || !pane.sessionId || secondarySessionId || secondaryCreatingRef.current) return;
+    secondaryCreatingRef.current = true;
+    const mainId = pane.sessionId;
+    void forkSession(cfg, mainId)
+      .then((forked) => {
+        sessionStore.setInfo(forked);
+        setSecondaryPersisted(forked.id, mainId);
+      })
+      .catch((err) => appendTerm('err', describeError(err).title))
+      .finally(() => {
+        secondaryCreatingRef.current = false;
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secondaryOpen, pane.sessionId, secondarySessionId, cfg, setSecondaryPersisted]);
+
+  // Land the cursor in the secondary composer when the panel opens.
+  useEffect(() => {
+    if (secondaryOpen) secondaryTextareaRef.current?.focus();
+  }, [secondaryOpen]);
 
   function executeTerminalCommand(raw: string): boolean {
     const trimmed = raw.trim();
@@ -246,6 +329,18 @@ export function ChatPane({
     textareaRef.current?.focus();
   }
 
+  function handleSecondaryReply(assistantText: string) {
+    const quoted = assistantText
+      .split('\n')
+      .map((line) => `> ${line}`)
+      .join('\n');
+    const block = `${quoted}\n\n`;
+    secondaryChat.setDraft(
+      secondaryChat.draft.trim() ? `${block}${secondaryChat.draft}` : block,
+    );
+    secondaryTextareaRef.current?.focus();
+  }
+
   async function handleFork() {
     if (!pane.sessionId || forking) return;
     setForking(true);
@@ -295,6 +390,7 @@ export function ChatPane({
     if (!registerActions) return;
     registerActions(pane.id, {
       focusTerminal: focusDirectory,
+      focusComposer: () => textareaRef.current?.focus(),
       createSessionHere: () => void createSessionHere(),
       runTerminalCommand: (raw) => executeCommandRef.current?.(raw) ?? false,
       logCommand: (raw) => {
@@ -342,6 +438,20 @@ export function ChatPane({
           </span>
           <button type="button" className={headerButtonClass} onClick={() => setShowDiff((v) => !v)}>
             {t('pane.diff')}
+          </button>
+          <button
+            type="button"
+            data-testid="secondary-toggle"
+            aria-expanded={secondaryOpen}
+            className={
+              secondaryOpen
+                ? 'rounded border border-emerald-600 bg-neutral-900 px-2 py-1 text-[11px] text-emerald-300 hover:bg-neutral-800'
+                : headerButtonClass
+            }
+            onClick={() => setSecondaryOpen((v) => !v)}
+            title={t('pane.secondaryTitle')}
+          >
+            {t('pane.secondary')}
           </button>
           {pane.sessionId && (
             <>
@@ -441,6 +551,61 @@ export function ChatPane({
       </div>
 
       <PermissionBar pending={chat.pendingPermissions} onReply={chat.replyPermission} />
+
+      {secondaryOpen && (
+        <div
+          data-testid="secondary-panel"
+          className="flex h-[340px] shrink-0 flex-col border-t border-neutral-700 bg-neutral-900/30"
+        >
+          <div className="flex items-center gap-2 border-b border-neutral-800 px-3 py-1.5">
+            <span className="shrink-0 text-[11px] font-medium text-neutral-300">{t('pane.secondary')}</span>
+            <span className="truncate text-[10px] text-neutral-500">{t('pane.secondaryDesc')}</span>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={() => setSecondaryOpen(false)}
+              title={t('settings.close')}
+              aria-label={t('settings.close')}
+              className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[10px] text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="min-h-0 flex-1">
+            <MessageList
+              messages={secondaryChat.view.messages}
+              liveText={secondaryChat.view.liveText || undefined}
+              liveReasoning={secondaryChat.view.liveReasoning || undefined}
+              hasSession={secondarySessionId !== null}
+              isBusy={secondaryChat.busy}
+              onReply={handleSecondaryReply}
+            />
+          </div>
+          <PermissionBar pending={secondaryChat.pendingPermissions} onReply={secondaryChat.replyPermission} />
+          <Composer
+            draft={secondaryChat.draft}
+            onDraftChange={secondaryChat.setDraft}
+            attachments={secondaryChat.attachments}
+            onAddFiles={(files) => void secondaryChat.addFiles(files)}
+            onRemoveAttachment={secondaryChat.removeAttachment}
+            onSend={() => void secondaryChat.send()}
+            onInterrupt={() => void secondaryChat.interrupt()}
+            onFocusDirectory={focusDirectory}
+            registerTextarea={(el) => {
+              secondaryTextareaRef.current = el;
+            }}
+            busy={secondaryChat.busy}
+            busyAction={secondaryChat.busyAction}
+            agents={secondaryChat.agents}
+            agentValue={secondaryChat.selectedAgent}
+            onAgentChange={secondaryChat.selectAgent}
+            models={secondaryChat.models}
+            modelValue={secondaryChat.selectedModelKey}
+            onModelChange={secondaryChat.selectModel}
+            catalogLoaded={secondaryChat.catalogLoaded}
+          />
+        </div>
+      )}
 
       {showDiff && <SessionDiffPanel cfg={cfg} sessionId={pane.sessionId} directory={pane.directory} />}
 

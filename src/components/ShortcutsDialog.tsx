@@ -27,6 +27,7 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ['Alt+T', 'Ctrl+`'], en: 'Focus the directory / terminal prompt', cn: '聚焦顶部目录/终端输入行' },
       { keys: ['Alt+N'], en: 'New session in the focused pane directory', cn: '在当前窗格目录新建会话' },
       { keys: ['Alt+↓', 'Alt+↑'], en: 'Cycle Live sessions (sidebar) in the focused pane', cn: '在侧栏「存活中」会话间循环切换（当前窗格）' },
+      { keys: ['Alt+I'], en: 'Focus the message composer (after Alt+↑/↓ switching the cursor lands there automatically)', cn: '聚焦消息输入框（Alt+↑/↓ 切换后光标自动落到此处）' },
     ],
   },
   {

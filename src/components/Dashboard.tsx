@@ -122,9 +122,14 @@ export function Dashboard({ cfg }: DashboardProps) {
   //   Alt+N           create a new session in the focused pane's directory
   //   Alt+B           toggle geek <> board mode
   //   Alt+↑ / Alt+↓   cycle the sidebar Live sessions in the focused pane
+  //   Alt+I           focus the focused pane's message composer
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.repeat) return;
+      const targetId =
+        focusedPaneId && leaves.some((leaf) => leaf.id === focusedPaneId)
+          ? focusedPaneId
+          : leaves[0]?.id;
       if (event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         // The directory bar keeps plain ↑/↓ session navigation for
         // unbound panes; Alt+arrows cycle Live sessions everywhere else.
@@ -132,6 +137,9 @@ export function Dashboard({ cfg }: DashboardProps) {
         if (target?.closest('[data-testid="directory-input"]')) return;
         if (sidebarRef.current?.cycleLive(event.key === 'ArrowDown' ? 1 : -1)) {
           event.preventDefault();
+          // Land the cursor in the composer so the switched-to session
+          // can be typed into immediately.
+          if (targetId) paneActionsRef.current.get(targetId)?.focusComposer();
         }
         return;
       }
@@ -143,16 +151,14 @@ export function Dashboard({ cfg }: DashboardProps) {
       const isTerminalFocus =
         (event.ctrlKey && event.key === '`') || (event.altKey && event.code === 'KeyT');
       const isNewSession = event.altKey && event.code === 'KeyN';
-      if (!isTerminalFocus && !isNewSession) return;
-      const targetId =
-        focusedPaneId && leaves.some((leaf) => leaf.id === focusedPaneId)
-          ? focusedPaneId
-          : leaves[0]?.id;
+      const isComposerFocus = event.altKey && event.code === 'KeyI';
+      if (!isTerminalFocus && !isNewSession && !isComposerFocus) return;
       if (!targetId) return;
       const actions = paneActionsRef.current.get(targetId);
       if (!actions) return;
       event.preventDefault();
       if (isTerminalFocus) actions.focusTerminal();
+      else if (isComposerFocus) actions.focusComposer();
       else actions.createSessionHere();
     }
     window.addEventListener('keydown', onKeyDown);

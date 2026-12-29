@@ -159,6 +159,9 @@ const en = {
 
   // chat pane header + terminal commands
   'pane.diff': 'Diff',
+  'pane.secondary': 'Side chat',
+  'pane.secondaryTitle': 'Side conversation (independent fork — ask small questions while the main one runs)',
+  'pane.secondaryDesc': 'Independent session — does not disturb the main conversation',
   'pane.new': 'New',
   'pane.fork': 'Fork',
   'pane.forkTitle': 'Fork into a new session carrying this conversation',
@@ -437,6 +440,9 @@ const cn: Record<TranslationKey, string> = {
   'messages.waiting': '正在生成…',
 
   'pane.diff': '差异',
+  'pane.secondary': '副对话',
+  'pane.secondaryTitle': '副对话（独立分叉会话；主对话运行时在此简单提问）',
+  'pane.secondaryDesc': '独立会话 — 不影响主对话运行',
   'pane.new': '新建',
   'pane.fork': '分叉新建',
   'pane.forkTitle': '基于当前会话内容分叉一个新会话',
