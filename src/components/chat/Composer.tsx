@@ -233,6 +233,7 @@ export function Composer({
           {busyAction ? t('composer.sending') : t('composer.send')}
         </button>
       </div>
+      <p className="mt-1.5 text-[10px] text-neutral-600">{t('composer.shortcutsHint')}</p>
     </div>
   );
 }

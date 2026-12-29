@@ -38,6 +38,10 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
+        en: 'feat: press ? outside any input to open the shortcuts reference (hint under the composer); header shortcuts button removed',
+        cn: '新增：在任意输入框外按 ? 打开快捷键参考（输入框底部有提示）；移除顶栏快捷键按钮',
+      },
+      {
         en: 'style: texture package for both themes — softened warm light palette, ambient glows, film grain, frosted glass, panel depth',
         cn: '样式：双主题质感包——浅色改为柔和暖纸色调，环境光晕、胶片噪点、毛玻璃面板与卡片深度阴影',
       },

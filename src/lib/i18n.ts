@@ -131,6 +131,7 @@ const en = {
   'composer.attachTitle': 'Attach files (or paste / drop into the composer)',
   'composer.removeAttachment': 'Remove attachment',
   'composer.attachmentTooLarge': 'Attachment "{name}" exceeds the 20 MB server limit and was skipped.',
+  'composer.shortcutsHint': 'Tip: press ? outside the input box to view shortcuts',
 
   // message list
   'messages.truncatedSuffix': '… (truncated, {count} chars)',
@@ -410,6 +411,7 @@ const cn: Record<TranslationKey, string> = {
   'composer.attachTitle': '添加附件（也可粘贴/拖放到输入框）',
   'composer.removeAttachment': '移除附件',
   'composer.attachmentTooLarge': '附件「{name}」超过服务端 20 MB 上限，已跳过。',
+  'composer.shortcutsHint': '提示：在输入框外按 ? 查看快捷键',
 
   'messages.truncatedSuffix': '…（已截断，共 {count} 字符）',
   'messages.reasoning': '推理过程',

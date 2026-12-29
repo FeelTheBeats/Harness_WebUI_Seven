@@ -21,6 +21,7 @@ const SECTIONS: ShortcutSection[] = [
   {
     title: { en: 'Global (anywhere)', cn: '全局（任何焦点下）' },
     items: [
+      { keys: ['?'], en: 'Open this shortcuts reference (outside any input)', cn: '打开快捷键参考（在任意输入框外按）' },
       { keys: ['Alt+L'], en: 'Toggle dark / light theme', cn: '切换深/浅主题' },
       { keys: ['Alt+B'], en: 'Toggle geek mode / board mode', cn: '切换极客模式 / 看板模式' },
       { keys: ['Alt+T', 'Ctrl+`'], en: 'Focus the directory / terminal prompt', cn: '聚焦顶部目录/终端输入行' },

@@ -1,7 +1,7 @@
 // Composition root: connection hook + dashboard. Phase 1 diagnostic panels
 // remain available in a collapsed section for regression checks.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ChangelogDialog } from './components/ChangelogDialog';
 import { ConnectionStatusPill } from './components/ConnectionPanel';
@@ -23,6 +23,20 @@ function App() {
   const { activeConfig, status } = connection;
   const connected = status === 'connected' && activeConfig !== null;
 
+  // Pressing `?` outside any input opens the shortcuts reference. Inside
+  // inputs (composer, directory prompt, ...) `?` stays literal text.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== '?' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      event.preventDefault();
+      setShortcutsOpen(true);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <main className="app-bg flex h-screen flex-col overflow-hidden text-neutral-100">
       <div className="flex min-h-0 w-full flex-1 flex-col gap-3 px-4 py-4">
@@ -40,16 +54,6 @@ function App() {
               url={connection.activeConfig?.baseUrl ?? connection.draft.baseUrl}
               username={connection.draft.username}
             />
-            <button
-              type="button"
-              data-testid="shortcuts-open"
-              onClick={() => setShortcutsOpen(true)}
-              title={t('app.shortcuts')}
-              aria-label={t('app.shortcuts')}
-              className="shrink-0 rounded-full border border-neutral-700 bg-neutral-900/70 px-2.5 py-1.5 text-[11px] text-neutral-300 shadow-sm hover:bg-neutral-800"
-            >
-              ⌨ {t('app.shortcuts')}
-            </button>
             <button
               type="button"
               data-testid="changelog-open"
