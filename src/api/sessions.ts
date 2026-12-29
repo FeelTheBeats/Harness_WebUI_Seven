@@ -136,6 +136,27 @@ export async function promptSession(
 }
 
 /**
+ * POST /api/session/:sessionID/synthetic — queue a synthetic message
+ * into a session's inbox without starting a run (`resume: false`), so
+ * the next prompt in that session sees it as context. Used to attach
+ * side-chat forks to their main session.
+ */
+export async function injectSyntheticMessage(
+  cfg: ServerConfig,
+  sessionID: string,
+  text: string,
+  description?: string,
+): Promise<void> {
+  await getClient(cfg).session.synthetic({
+    sessionID,
+    text,
+    description,
+    delivery: 'steer',
+    resume: false,
+  });
+}
+
+/**
  * POST /api/session/:sessionID/interrupt — `resume` is a query param.
  * No envelope: the SDK returns SessionInterruptResponse
  * (`{interrupted: boolean}`) directly.

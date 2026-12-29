@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { describeError } from '../../api/errors';
-import { forkSession, getSession } from '../../api/sessions';
+import { forkSession, getSession, injectSyntheticMessage, listMessages } from '../../api/sessions';
 import { listDirectoryEntries, listSubdirectoryNames } from '../../api/fs';
 import { parseCdCommand, parentDirectory, resolveDirectoryInput } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
@@ -89,6 +89,10 @@ export function openStandaloneWindow(sessionId: string, directory: string): void
 }
 
 /** Session ids that are side-chat forks (their panes hide the Side chat button). */
+export function shortSessionId(id: string): string {
+  return id.length > 14 ? `${id.slice(0, 10)}…${id.slice(-4)}` : id;
+}
+
 /** Server fork naming: "<title> (fork #N)" — side-chat forks carry the
  * main session's title plus this suffix, however they were created. */
 export function isForkTitle(title?: string | null): boolean {
@@ -237,11 +241,66 @@ export function ChatPane({
   });
   const secondaryVisibleMessages = useMemo(
     () =>
-      secondaryCutoff
-        ? secondaryChat.view.messages.filter((m) => (m.time?.created ?? 0) >= secondaryCutoff)
-        : secondaryChat.view.messages,
+      secondaryChat.view.messages.filter(
+        (m) =>
+          // Our own attached-to-main snapshots are agent context, not
+          // conversation — keep the sub-window visually empty of them.
+          !(m.type === 'synthetic' && (m as { description?: string }).description === 'Side chat') &&
+          (!secondaryCutoff || (m.time?.created ?? 0) >= secondaryCutoff),
+      ),
     [secondaryChat.view.messages, secondaryCutoff],
   );
+
+  // Before each side-chat send, refresh the fork's context with the main
+  // session's current information (identity, agent/model, status and the
+  // recent transcript), so the sub-window agent can always answer about
+  // its parent conversation — including messages after the fork point.
+  async function handleSecondarySend() {
+    const mainId = pane.sessionId;
+    const forkId = secondarySessionId;
+    if (mainId && forkId) {
+      try {
+        const [info, msgs] = await Promise.all([
+          getSession(cfg, mainId),
+          listMessages(cfg, mainId, { limit: 30, order: 'desc' }),
+        ]);
+        const lines: string[] = [];
+        for (const m of [...msgs.data].reverse()) {
+          if (m.type === 'user') {
+            lines.push(`[user] ${(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 400)}`);
+          } else if (m.type === 'assistant') {
+            const text = m.content
+              .filter((c) => c.type === 'text')
+              .map((c) => c.text)
+              .join(' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (text) lines.push(`[assistant] ${text.slice(0, 400)}`);
+          }
+        }
+        const mainTitle = info.title?.trim() || mainId;
+        const status = info.time?.busy && !info.time?.idle ? 'running' : 'idle';
+        await injectSyntheticMessage(
+          cfg,
+          forkId,
+          [
+            'Side-chat context snapshot (refreshed by the dashboard just before the next message):',
+            `Main session: "${mainTitle}" (${mainId})`,
+            `This side session: ${forkId} (fork attached to the main session above)`,
+            `Main agent/model: ${info.agent ?? '?'} / ${info.model ? `${info.model.providerID}/${info.model.id}` : '?'}`,
+            `Main status: ${status}`,
+            'Recent main conversation (newest last):',
+            lines.slice(-15).join('\n'),
+            'When asked about your parent/main conversation, refer to it by the title and session ID above.',
+          ].join('\n'),
+          'Side chat',
+        );
+      } catch {
+        // Best effort — the fork still carries its creation-time context.
+      }
+    }
+    await secondaryChat.send();
+  }
 
   // Legacy forks (created before cutoffs were recorded) resolve their
   // creation time on first open.
@@ -585,9 +644,19 @@ export function ChatPane({
               aria-label={t('pane.copySessionId')}
               className="shrink-0 max-w-44 truncate rounded border border-neutral-800 bg-neutral-900/70 px-1.5 py-0.5 font-mono text-[10px] text-neutral-500 hover:text-neutral-200"
             >
-              {pane.sessionId.length > 14
-                ? `${pane.sessionId.slice(0, 10)}…${pane.sessionId.slice(-4)}`
-                : pane.sessionId}
+              {shortSessionId(pane.sessionId)}
+            </button>
+          )}
+          {pane.sessionId && secondarySessionId && (
+            <button
+              type="button"
+              data-testid="pane-sub-id"
+              onClick={() => setSecondaryOpen(true)}
+              title={secondarySessionId}
+              aria-label={t('pane.secondary')}
+              className="shrink-0 max-w-44 truncate rounded border border-neutral-800 bg-neutral-900/70 px-1.5 py-0.5 font-mono text-[10px] text-emerald-400/80 hover:text-emerald-300"
+            >
+              {t('pane.secondary')} {shortSessionId(secondarySessionId)}
             </button>
           )}
           <span className="shrink-0 text-[11px] text-neutral-600">
@@ -740,7 +809,19 @@ export function ChatPane({
                   {secondarySessionId}
                 </span>
               )}
-              <span className="truncate text-[10px] text-neutral-500">{t('pane.secondaryDesc')}</span>
+              {pane.sessionId && (
+                <button
+                  type="button"
+                  data-testid="secondary-parent-id"
+                  onClick={() => textareaRef.current?.focus()}
+                  title={pane.sessionId}
+                  aria-label={t('pane.mainSession')}
+                  className="shrink-0 max-w-40 truncate rounded border border-neutral-800 bg-neutral-900/70 px-1.5 py-0.5 font-mono text-[10px] text-neutral-400 hover:text-emerald-300"
+                >
+                  {t('pane.mainSession')} {shortSessionId(pane.sessionId)}
+                </button>
+              )}
+              <span className="min-w-0 flex-1 truncate text-[10px] text-neutral-500">{t('pane.secondaryDesc')}</span>
               <span className="flex-1" />
               <button
                 type="button"
@@ -783,7 +864,7 @@ export function ChatPane({
                     const shouldSend = prefs.enterToSend || e.ctrlKey || e.metaKey;
                     if (shouldSend) {
                       e.preventDefault();
-                      void secondaryChat.send();
+                      void handleSecondarySend();
                     }
                   }
                 }}
