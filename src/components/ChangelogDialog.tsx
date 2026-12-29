@@ -38,6 +38,10 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
+        en: 'feat: Alt+↑/Alt+↓ cycles the sidebar Live sessions in the focused pane, with a highlight ring',
+        cn: '新增：Alt+↑/Alt+↓ 在侧栏「存活中」会话间循环切换（当前窗格，高亮环指示）',
+      },
+      {
         en: 'feat: press ? outside any input to open the shortcuts reference (hint under the composer); header shortcuts button removed',
         cn: '新增：在任意输入框外按 ? 打开快捷键参考（输入框底部有提示）；移除顶栏快捷键按钮',
       },

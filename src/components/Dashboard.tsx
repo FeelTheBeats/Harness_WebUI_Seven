@@ -23,7 +23,7 @@ import { useTerminalLines } from '../store/terminalStore';
 import type { OpenCodeEvent, SessionInfo } from '@opencode/client/promise';
 
 import { BoardMode } from './BoardMode';
-import { SessionSidebar } from './SessionSidebar';
+import { SessionSidebar, type SessionSidebarHandle } from './SessionSidebar';
 import { ChatPane, type PaneActions } from './chat/ChatPane';
 import { DirectoryField } from './chat/DirectoryField';
 import { GlobalPermissionInbox } from './GlobalPermissionInbox';
@@ -43,6 +43,7 @@ export function Dashboard({ cfg }: DashboardProps) {
   const [fullscreenPaneId, setFullscreenPaneId] = useState<string | null>(null);
   const [autoFocusPaneId, setAutoFocusPaneId] = useState<string | null>(null);
   const paneActionsRef = useRef(new Map<string, PaneActions>());
+  const sidebarRef = useRef<SessionSidebarHandle | null>(null);
 
   const [mode, setMode] = useState<DashboardMode>(() => {
     try {
@@ -120,9 +121,20 @@ export function Dashboard({ cfg }: DashboardProps) {
   //   Alt+T / Ctrl+`  focus the focused pane's terminal prompt
   //   Alt+N           create a new session in the focused pane's directory
   //   Alt+B           toggle geek <> board mode
+  //   Alt+↑ / Alt+↓   cycle the sidebar Live sessions in the focused pane
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.repeat) return;
+      if (event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        // The directory bar keeps plain ↑/↓ session navigation for
+        // unbound panes; Alt+arrows cycle Live sessions everywhere else.
+        const target = event.target as HTMLElement | null;
+        if (target?.closest('[data-testid="directory-input"]')) return;
+        if (sidebarRef.current?.cycleLive(event.key === 'ArrowDown' ? 1 : -1)) {
+          event.preventDefault();
+        }
+        return;
+      }
       if (event.altKey && event.code === 'KeyB') {
         event.preventDefault();
         setMode((prev) => (prev === 'geek' ? 'board' : 'geek'));
@@ -487,10 +499,12 @@ export function Dashboard({ cfg }: DashboardProps) {
       <div className="relative flex min-h-0 flex-1 items-stretch gap-3">
         {sidebarOpen ? (
           <SessionSidebar
+            ref={sidebarRef}
             cfg={cfg}
             additionalDirectories={leaves.map((leaf) => leaf.directory)}
             projectDirectories={recentDirectories}
             openSessionIds={openSessionIds}
+            currentSessionId={focusedLeaf?.sessionId ?? null}
             onOpenSession={enterSession}
             onCollapse={() => setSidebarOpen(false)}
           />

@@ -3,7 +3,7 @@
 // idle), or active within the last 24h. History tab = all root sessions
 // across pane + project directories, newest first. Clicking a card
 // activates the session in the focused pane via enterSession.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { SessionInfo } from '@opencode/client/promise';
 
 import { describeError, type DisplayError } from '../api/errors';
@@ -23,8 +23,15 @@ export interface SessionSidebarProps {
   projectDirectories?: string[];
   /** Sessions currently bound in a pane (shown with an "Open" badge). */
   openSessionIds?: ReadonlySet<string>;
+  /** Session bound in the focused pane — the base for Alt+↑/↓ cycling. */
+  currentSessionId?: string | null;
   onOpenSession: (session: SessionInfo) => void;
   onCollapse?: () => void;
+}
+
+export interface SessionSidebarHandle {
+  /** Open the next/previous Live session (wraps around) in the focused pane. */
+  cycleLive: (delta: 1 | -1) => boolean;
 }
 
 type Tab = 'live' | 'history';
@@ -37,11 +44,13 @@ function SidebarCard({
   session,
   isRunning,
   isOpen,
+  highlighted = false,
   onOpen,
 }: {
   session: SessionInfo;
   isRunning: boolean;
   isOpen: boolean;
+  highlighted?: boolean;
   onOpen: (session: SessionInfo) => void;
 }) {
   const { t, language } = useLanguage();
@@ -49,6 +58,10 @@ function SidebarCard({
   const bookmark = useSessionBookmark(session.id);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (highlighted) rootRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [highlighted]);
   const title = session.title?.trim() ? session.title : String(session.id).slice(0, 18);
   const directory = session.location?.directory ?? '';
   const updated = sessionTimestamp(session) || undefined;
@@ -81,8 +94,11 @@ function SidebarCard({
 
   return (
     <div
+      ref={rootRef}
       data-testid="sidebar-card"
-      className="relative rounded-lg border border-neutral-800 bg-neutral-900/40 transition-colors hover:border-neutral-600 hover:bg-neutral-800/70"
+      className={`relative rounded-lg border bg-neutral-900/40 transition-colors hover:border-neutral-600 hover:bg-neutral-800/70 ${
+        highlighted ? 'border-emerald-600/70 ring-1 ring-emerald-500/50' : 'border-neutral-800'
+      }`}
     >
       <button
         type="button"
@@ -164,14 +180,18 @@ function SidebarCard({
   );
 }
 
-export function SessionSidebar({
-  cfg,
-  additionalDirectories = [],
-  projectDirectories = [],
-  openSessionIds,
-  onOpenSession,
-  onCollapse,
-}: SessionSidebarProps) {
+export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarProps>(function SessionSidebar(
+  {
+    cfg,
+    additionalDirectories = [],
+    projectDirectories = [],
+    openSessionIds,
+    currentSessionId,
+    onOpenSession,
+    onCollapse,
+  }: SessionSidebarProps,
+  ref,
+) {
   const { t } = useLanguage();
   // Only manual tab clicks change the selected tab (persisted locally);
   // background polls/activity must never switch it on their own.
@@ -314,6 +334,44 @@ export function SessionSidebar({
 
   const liveList = useMemo(() => liveAll.filter(matchesQuery), [liveAll, matchesQuery]);
 
+  // Alt+↑/↓ quick cycling through the Live list, based on the session
+  // currently bound in the focused pane (falls back to the last cycled
+  // highlight when the current session is not in the live list).
+  const [liveHighlight, setLiveHighlight] = useState(-1);
+  const liveListRef = useRef(liveList);
+  const liveHighlightRef = useRef(liveHighlight);
+  const currentSessionIdRef = useRef(currentSessionId);
+  useEffect(() => {
+    liveListRef.current = liveList;
+    if (liveHighlight >= liveList.length) {
+      liveHighlightRef.current = -1;
+      setLiveHighlight(-1);
+    }
+  }, [liveList, liveHighlight]);
+  useEffect(() => {
+    currentSessionIdRef.current = currentSessionId;
+  }, [currentSessionId]);
+  useImperativeHandle(ref, () => ({
+    cycleLive(delta: 1 | -1) {
+      const list = liveListRef.current;
+      if (list.length === 0) return false;
+      const currentIdx = list.findIndex((s) => s.id === currentSessionIdRef.current);
+      const base =
+        currentIdx >= 0
+          ? currentIdx
+          : liveHighlightRef.current >= 0 && liveHighlightRef.current < list.length
+            ? liveHighlightRef.current
+            : delta > 0
+              ? -1
+              : 0;
+      const next = (base + delta + list.length) % list.length;
+      liveHighlightRef.current = next;
+      setLiveHighlight(next);
+      onOpenSession(list[next]);
+      return true;
+    },
+  }));
+
   // Pane-bound sessions from directories outside the aggregated list
   // still belong in Live — pull their info like running ones.
   useEffect(() => {
@@ -421,17 +479,24 @@ export function SessionSidebar({
         ) : visible.length === 0 ? (
           <p className="text-xs text-neutral-500">{emptyText}</p>
         ) : (
-          visible.map((session) => (
+          visible.map((session, i) => (
             <SidebarCard
               key={session.id}
               session={session}
               isRunning={activeSet.has(session.id)}
               isOpen={openSessionIds?.has(session.id) ?? false}
-              onOpen={onOpenSession}
+              highlighted={tab === 'live' && i === liveHighlight}
+              onOpen={(s) => {
+                if (tab === 'live') {
+                  liveHighlightRef.current = i;
+                  setLiveHighlight(i);
+                }
+                onOpenSession(s);
+              }}
             />
           ))
         )}
       </div>
     </aside>
   );
-}
+});

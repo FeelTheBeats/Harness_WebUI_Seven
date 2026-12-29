@@ -26,6 +26,7 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ['Alt+B'], en: 'Toggle geek mode / board mode', cn: '切换极客模式 / 看板模式' },
       { keys: ['Alt+T', 'Ctrl+`'], en: 'Focus the directory / terminal prompt', cn: '聚焦顶部目录/终端输入行' },
       { keys: ['Alt+N'], en: 'New session in the focused pane directory', cn: '在当前窗格目录新建会话' },
+      { keys: ['Alt+↓', 'Alt+↑'], en: 'Cycle Live sessions (sidebar) in the focused pane', cn: '在侧栏「存活中」会话间循环切换（当前窗格）' },
     ],
   },
   {

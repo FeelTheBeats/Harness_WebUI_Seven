@@ -295,6 +295,7 @@ export function DirectoryField({
             setText(e.target.value);
           }}
           onKeyDown={onKeyDown}
+          data-testid="directory-input"
           spellCheck={false}
           placeholder={t('dir.placeholder')}
           aria-label={t('dir.ariaLabel')}
