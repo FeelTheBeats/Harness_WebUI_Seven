@@ -77,11 +77,10 @@ function SidebarCard({
       : meta?.status.type === 'retry'
         ? { label: t('sidebar.statusRetry'), className: 'text-amber-400' }
         : { label: t('sidebar.statusIdle'), className: 'text-neutral-500' };
-  const segments: Array<{ text: string; className?: string }> = [];
-  if (directory) segments.push({ text: directoryBaseName(directory) });
-  if (updated) segments.push({ text: formatRelativeTime(updated, language) });
-  segments.push({ text: status.label, className: status.className });
-  if (agentModel) segments.push({ text: agentModel });
+  const metaSegments: Array<{ text: string; className?: string }> = [];
+  if (updated) metaSegments.push({ text: formatRelativeTime(updated, language) });
+  if (agentModel) metaSegments.push({ text: agentModel });
+  metaSegments.push({ text: status.label, className: status.className });
 
   function startEditNote() {
     setDraft(bookmark.note ?? '');
@@ -105,9 +104,9 @@ function SidebarCard({
         onClick={() => onOpen(session)}
         className="block w-full px-2.5 py-2 pr-9 text-left"
       >
-        <span className="flex items-center gap-1.5">
-          <span className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-neutral-100" title={title}>
+        <span className="flex items-start gap-1.5">
+          <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
+          <span className="min-w-0 flex-1 text-xs font-medium leading-snug text-neutral-100 line-clamp-2" title={title}>
             {title}
           </span>
           {isOpen && (
@@ -116,8 +115,13 @@ function SidebarCard({
             </span>
           )}
         </span>
-        <span className="mt-0.5 block truncate pl-3.5 text-[11px] text-neutral-500" title={directory}>
-          {segments.map((seg, i) => (
+        {directory && (
+          <span className="mt-0.5 block truncate pl-3.5 text-[11px] text-neutral-500" title={directory}>
+            {directoryBaseName(directory)}
+          </span>
+        )}
+        <span className="mt-0.5 block pl-3.5 text-[11px] leading-relaxed text-neutral-500">
+          {metaSegments.map((seg, i) => (
             <span key={i} className={seg.className}>
               {i > 0 ? ' · ' : ''}
               {seg.text}
@@ -484,7 +488,9 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
               key={session.id}
               session={session}
               isRunning={activeSet.has(session.id)}
-              isOpen={openSessionIds?.has(session.id) ?? false}
+              // Live sessions are open in a pane by definition — the badge
+              // only earns its place on the History tab.
+              isOpen={tab === 'history' && (openSessionIds?.has(session.id) ?? false)}
               highlighted={tab === 'live' && i === liveHighlight}
               onOpen={(s) => {
                 if (tab === 'live') {
