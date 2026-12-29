@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 
 import { describeError } from '../api/errors';
-import { getSession } from '../api/sessions';
+import { getSession, interruptSession } from '../api/sessions';
 import type { ServerConfig } from '../lib/connection';
 import type { PaneLeaf } from '../store/paneLayoutStore';
 import { useLanguage } from '../lib/LanguageContext';
@@ -83,11 +83,26 @@ export function StandaloneView({
         canSplit={false}
         isFocused
         isFullscreen
-        onSessionChange={(_paneId, id) => setSessionId(id)}
-        onDirectoryChange={(_paneId, dir) => setDirectory(dir)}
+        onSessionChange={(_paneId, id) => {
+          // Detach = explicit close: stop the backend execution too.
+          if (!id && sessionId) void interruptSession(cfg, sessionId).catch(() => undefined);
+          setSessionId(id);
+        }}
+        onDirectoryChange={(_paneId, dir) => {
+          if (sessionId) void interruptSession(cfg, sessionId).catch(() => undefined);
+          setDirectory(dir);
+        }}
         onSplit={() => undefined}
         onOpenSecondaryPane={undefined}
-        onClosePane={() => window.close()}
+        onClosePane={() => {
+          const id = sessionId;
+          void (async () => {
+            // Await the interrupt before closing, or window.close()
+            // would abort the still in-flight request.
+            if (id) await interruptSession(cfg, id).catch(() => undefined);
+            window.close();
+          })();
+        }}
         onToggleFullscreen={() => undefined}
       />
     </div>

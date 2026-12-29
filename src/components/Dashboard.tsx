@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { subscribeServerEvents } from '../api/events';
+import { interruptSession } from '../api/sessions';
 import { listProjects } from '../api/server';
 import type { ServerConfig } from '../lib/connection';
 import {
@@ -70,6 +71,15 @@ export function Dashboard({ cfg }: DashboardProps) {
       return next;
     });
   }, []);
+  // Explicit close = leave Live lists AND stop the backend execution
+  // (best-effort: idle sessions have nothing running to interrupt).
+  const closeSession = useCallback(
+    (id: string) => {
+      markSessionClosed(id);
+      void interruptSession(cfg, id).catch(() => undefined);
+    },
+    [cfg, markSessionClosed],
+  );
 
   const [mode, setMode] = useState<DashboardMode>(() => {
     try {
@@ -329,20 +339,20 @@ export function Dashboard({ cfg }: DashboardProps) {
     (paneId: string, sessionId: string | null) => {
       const previous = findLeaf(layout.tree, paneId)?.sessionId ?? null;
       if (sessionId) markSessionOpened(sessionId);
-      else if (previous) markSessionClosed(previous);
+      else if (previous) closeSession(previous);
       layout.setLeafSession(paneId, sessionId);
     },
-    [layout, markSessionOpened, markSessionClosed],
+    [layout, markSessionOpened, closeSession],
   );
 
   const handleDirectoryChange = useCallback(
     (paneId: string, directory: string) => {
       // setLeafDirectory unbinds the session — that counts as closing it.
       const previous = findLeaf(layout.tree, paneId)?.sessionId ?? null;
-      if (previous) markSessionClosed(previous);
+      if (previous) closeSession(previous);
       layout.setLeafDirectory(paneId, directory);
     },
-    [layout, markSessionClosed],
+    [layout, closeSession],
   );
 
   // Board mode: open a session card into the focused pane (geek view).
@@ -367,11 +377,11 @@ export function Dashboard({ cfg }: DashboardProps) {
   const handleClosePane = useCallback(
     (paneId: string) => {
       const closing = findLeaf(layout.tree, paneId)?.sessionId ?? null;
-      if (closing) markSessionClosed(closing);
+      if (closing) closeSession(closing);
       layout.closeLeaf(paneId);
       if (fullscreenPaneId === paneId) setFullscreenPaneId(null);
     },
-    [layout, fullscreenPaneId, markSessionClosed],
+    [layout, fullscreenPaneId, closeSession],
   );
 
   // Side chat: open (or focus) the secondary session in its own pane,

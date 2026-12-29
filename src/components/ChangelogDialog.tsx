@@ -38,8 +38,8 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
-        en: 'feat: closing a pane (✕ or detach) moves its session to History — it leaves Live lists and the Alt+↑/↓ cycle until reopened',
-        cn: '新增：关闭窗格（✕ 或分离）后该会话进入历史——离开存活列表与 Alt+↑/↓ 循环，重新打开后恢复',
+        en: 'feat: closing a pane (✕ or detach) moves its session to History and interrupts its backend execution — it leaves Live lists and the Alt+↑/↓ cycle until reopened',
+        cn: '新增：关闭窗格（✕ 或分离）后该会话进入历史并停止后端执行——离开存活列表与 Alt+↑/↓ 循环，重新打开后恢复',
       },
       {
         en: 'fix: board mode hides the sidebar and is a passive card wall (Live/History toggle inside the board) — switching to it never opens a dialog; cards open sessions via explicit Open / ↗ buttons',
