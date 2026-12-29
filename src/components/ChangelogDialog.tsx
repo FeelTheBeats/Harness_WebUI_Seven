@@ -38,8 +38,8 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
-        en: 'feat: Alt+I focuses the message composer; Alt+↑/↓ session switching lands the cursor there too',
-        cn: '新增：Alt+I 快速聚焦消息输入框；Alt+↑/↓ 切换会话后光标自动落到输入框',
+        en: 'feat: Alt+I focuses the message composer (Alt+P / Ctrl+Enter outside inputs also work); Alt+↑/↓ session switching lands the cursor there too',
+        cn: '新增：Alt+I 快速聚焦消息输入框（Alt+P、输入框外 Ctrl+Enter 同样有效）；Alt+↑/↓ 切换会话后光标自动落到输入框',
       },
       {
         en: 'feat: each pane gains a collapsible side chat (independent fork) for quick questions while the main conversation runs',

@@ -151,7 +151,14 @@ export function Dashboard({ cfg }: DashboardProps) {
       const isTerminalFocus =
         (event.ctrlKey && event.key === '`') || (event.altKey && event.code === 'KeyT');
       const isNewSession = event.altKey && event.code === 'KeyN';
-      const isComposerFocus = event.altKey && event.code === 'KeyI';
+      // Alt+I is the primary composer-focus chord, but some hosts (VS Code
+      // embedded browser, IME) swallow it before the page sees it — Alt+P
+      // and Ctrl+Enter outside any input are equivalent fallbacks.
+      const eventTarget = event.target as HTMLElement | null;
+      const inInput = !!eventTarget?.closest('input, textarea, select, [contenteditable="true"]');
+      const isComposerFocus =
+        (event.altKey && (event.code === 'KeyI' || event.code === 'KeyP')) ||
+        ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !inInput);
       if (!isTerminalFocus && !isNewSession && !isComposerFocus) return;
       if (!targetId) return;
       const actions = paneActionsRef.current.get(targetId);
