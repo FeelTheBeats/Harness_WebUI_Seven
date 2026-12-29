@@ -218,7 +218,9 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
           setModels(modelList);
           setProviders(providerList);
           setCatalogLoaded(true);
-          setActionError(null);
+          // Deliberately do not clear actionError here: catalog success
+          // racing a failed session bind used to erase its error banner.
+          // syncMessages success remains the clearing path.
           // Cold directory: catalogs arrive asynchronously on the server.
           if (agentList.length > 0 || attempt === 3) break;
         } catch (err) {

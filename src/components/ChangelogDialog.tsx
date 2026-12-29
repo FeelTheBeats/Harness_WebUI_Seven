@@ -58,6 +58,14 @@ const RELEASES: Release[] = [
         cn: '新增：任意会话可在独立浏览器窗口打开（窗格标题栏或侧栏卡片的 ↗ 按钮）',
       },
       {
+        en: 'fix: standalone windows subscribe to realtime events (replies render live instead of stuck “generating”) and invalid session URLs deterministically show an error',
+        cn: '修复：独立窗口订阅实时事件（回复即时渲染，不再卡在生成中）；无效的独立窗口会话链接确定性显示错误',
+      },
+      {
+        en: 'fix: “New session here” in the session browser actually creates and binds a new session (was focus-only)',
+        cn: '修复：会话列表里的「在此处新建会话」现在真正新建并绑定会话（之前仅聚焦输入框）',
+      },
+      {
         en: 'feat: pane headers show the session ID (click to copy); Live lists hide side-chat forks and child sessions',
         cn: '新增：窗格标题栏显示会话 ID（点击复制）；存活列表不再显示副对话分叉与子会话',
       },

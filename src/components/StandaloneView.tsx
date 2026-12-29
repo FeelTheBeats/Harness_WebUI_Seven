@@ -5,8 +5,12 @@
 import { useEffect, useState } from 'react';
 
 import { describeError } from '../api/errors';
+import { subscribeServerEvents } from '../api/events';
 import { getSession, interruptSession } from '../api/sessions';
 import type { ServerConfig } from '../lib/connection';
+import { messageStore } from '../store/messageStore';
+import { applyServerEvent } from '../store/eventRouter';
+import { sessionStore } from '../store/sessionStore';
 import type { PaneLeaf } from '../store/paneLayoutStore';
 import { useLanguage } from '../lib/LanguageContext';
 import { ChatPane } from './chat/ChatPane';
@@ -25,13 +29,31 @@ export function StandaloneView({
   const [directory, setDirectory] = useState<string | null>(initialDirectory);
   const [error, setError] = useState<string | null>(null);
 
-  // Directory may be missing from the URL — resolve it from the session.
+  // Own SSE subscription (mirrors Dashboard): without it, durable events
+  // never bump needsSync, replies never render, and the pane stays stuck
+  // on "generating" until the next send forces a sync.
   useEffect(() => {
-    if (directory) return;
+    const subscription = subscribeServerEvents(cfg, {
+      onEvent: (event) => {
+        applyServerEvent(event);
+      },
+      onReconnect: () => messageStore.requestSyncForAllTracked(),
+    });
+    return () => subscription.close();
+  }, [cfg]);
+
+  // Always validate the session exists before rendering the pane (even
+  // when the URL carries a directory): a bogus id must deterministically
+  // show the error instead of an empty pseudo-session.
+  const [validated, setValidated] = useState(false);
+  useEffect(() => {
     let cancelled = false;
     void getSession(cfg, initialSessionId)
       .then((info) => {
-        if (!cancelled) setDirectory(info.location?.directory ?? '/');
+        if (cancelled) return;
+        sessionStore.setInfo(info);
+        if (!initialDirectory) setDirectory(info.location?.directory ?? '/');
+        setValidated(true);
       })
       .catch((err) => {
         if (!cancelled) setError(describeError(err).title);
@@ -39,7 +61,7 @@ export function StandaloneView({
     return () => {
       cancelled = true;
     };
-  }, [cfg, directory, initialSessionId]);
+  }, [cfg, initialDirectory, initialSessionId]);
 
   // Keep the main-window Alt+I habit working in the standalone window.
   useEffect(() => {
@@ -60,7 +82,7 @@ export function StandaloneView({
       </div>
     );
   }
-  if (!directory) {
+  if (!directory || !validated) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center px-6">
         <p className="text-center text-sm text-neutral-500">{t('browser.loadingSessions')}</p>
