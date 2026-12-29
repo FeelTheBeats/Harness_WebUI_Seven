@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 
+import { ChangelogDialog } from './components/ChangelogDialog';
 import { ConnectionStatusPill } from './components/ConnectionPanel';
 import { Dashboard } from './components/Dashboard';
 import { LanguageToggle } from './components/LanguageToggle';
@@ -16,6 +17,7 @@ function App() {
   const connection = useServerConnection();
   const theme = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const { activeConfig, status } = connection;
   const connected = status === 'connected' && activeConfig !== null;
 
@@ -38,6 +40,16 @@ function App() {
             />
             <button
               type="button"
+              data-testid="changelog-open"
+              onClick={() => setChangelogOpen(true)}
+              title={t('app.changelog')}
+              aria-label={t('app.changelog')}
+              className="shrink-0 rounded-full border border-neutral-700 bg-neutral-900/70 px-2.5 py-1.5 text-[11px] text-neutral-300 shadow-sm hover:bg-neutral-800"
+            >
+              ☰ {t('app.changelog')}
+            </button>
+            <button
+              type="button"
               data-testid="settings-open"
               onClick={() => setSettingsOpen(true)}
               title={t('settings.title')}
@@ -48,12 +60,13 @@ function App() {
             </button>
             <button
               type="button"
+              data-testid="theme-toggle"
               onClick={theme.toggle}
               title={theme.mode === 'dark' ? t('connection.switchToLightTitle') : t('connection.switchToDarkTitle')}
               aria-label={theme.mode === 'dark' ? t('connection.switchToLight') : t('connection.switchToDark')}
               className="shrink-0 rounded-full border border-neutral-700 bg-neutral-900/70 px-2.5 py-1.5 text-[11px] text-neutral-300 shadow-sm hover:bg-neutral-800"
             >
-              {theme.mode === 'dark' ? t('connection.themeLight') : t('connection.themeDark')}
+              {theme.mode === 'dark' ? t('connection.themeDark') : t('connection.themeLight')}
             </button>
             <LanguageToggle />
           </div>
@@ -66,6 +79,8 @@ function App() {
             {t('app.connectPrompt')}
           </p>
         )}
+
+        {changelogOpen && <ChangelogDialog onClose={() => setChangelogOpen(false)} />}
 
         {settingsOpen && (
           <SettingsDialog
