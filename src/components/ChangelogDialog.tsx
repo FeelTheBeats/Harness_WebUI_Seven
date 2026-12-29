@@ -38,6 +38,14 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
+        en: 'feat: host resource board at the sidebar bottom (CPU, DDR, disk, main/sub-agent parallelism)',
+        cn: '新增：侧栏底部电脑资源看板（CPU、DDR、硬盘、主/子 Agent 并行度）',
+      },
+      {
+        en: 'style: sidebar cards show full info across lines; Open badge removed from the Live tab',
+        cn: '样式：侧栏卡片信息分行完整显示；存活中页签去掉「已打开」徽标',
+      },
+      {
         en: 'feat: Alt+I focuses the message composer (Alt+P / Ctrl+Enter outside inputs also work); Alt+↑/↓ session switching lands the cursor there too',
         cn: '新增：Alt+I 快速聚焦消息输入框（Alt+P、输入框外 Ctrl+Enter 同样有效）；Alt+↑/↓ 切换会话后光标自动落到输入框',
       },

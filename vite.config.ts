@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process'
+import { statfsSync } from 'node:fs'
+import { cpus, freemem, loadavg, totalmem, uptime } from 'node:os'
 
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -53,27 +55,72 @@ function devServiceAuthPlugin(): Plugin {
     name: 'seven-dev-service-auth',
     configureServer(server) {
       const discovered = discoverService()
-      server.middlewares.use('/__seven__/service-auth', (req, res) => {
+      // Browsers send no Origin header on same-origin GET fetches; fall back
+      // to Fetch Metadata (Sec-Fetch-Site: same-origin) plus a Host check.
+      // Cross-origin sites (any Origin, or Sec-Fetch-Site != same-origin)
+      // and header-less non-browser calls are still rejected.
+      const isAllowedDevRequest = (req: import('node:http').IncomingMessage): boolean => {
         const origin = req.headers.origin
-        // Browsers send no Origin header on same-origin GET fetches; fall back
-        // to Fetch Metadata (Sec-Fetch-Site: same-origin) plus a Host check.
-        // Cross-origin sites (any Origin, or Sec-Fetch-Site != same-origin)
-        // and header-less non-browser calls are still rejected.
         const allowedOrigin = origin !== undefined && DEV_ORIGINS.has(origin)
         const sameOriginFetch =
           origin === undefined && req.headers['sec-fetch-site'] === 'same-origin'
         const host = req.headers.host
         const allowedHost =
           host === `localhost:${DEV_PORT}` || host === `127.0.0.1:${DEV_PORT}`
-        if (!allowedHost || !(allowedOrigin || sameOriginFetch)) {
-          res.statusCode = 403
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: 'forbidden' }))
+        return allowedHost && (allowedOrigin || sameOriginFetch)
+      }
+      const reject = (res: import('node:http').ServerResponse) => {
+        res.statusCode = 403
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ error: 'forbidden' }))
+      }
+      server.middlewares.use('/__seven__/service-auth', (req, res) => {
+        if (!isAllowedDevRequest(req)) {
+          reject(res)
           return
         }
         res.statusCode = 200
         res.setHeader('Content-Type', 'application/json')
         res.end(JSON.stringify(discovered))
+      })
+      // Dev-only endpoint: GET /__seven__/host-stats — local machine
+      // resources for the sidebar board (CPU load, DDR, root disk).
+      server.middlewares.use('/__seven__/host-stats', (req, res) => {
+        if (!isAllowedDevRequest(req)) {
+          reject(res)
+          return
+        }
+        const cores = cpus().length || 1
+        const load1 = loadavg()[0] ?? 0
+        const memTotal = totalmem()
+        const memUsed = Math.max(0, memTotal - freemem())
+        let disk: { totalBytes: number; usedBytes: number; percent: number } | null = null
+        try {
+          const fs = statfsSync('/')
+          const total = fs.bsize * fs.blocks
+          const avail = fs.bsize * fs.bavail
+          disk = {
+            totalBytes: total,
+            usedBytes: Math.max(0, total - avail),
+            percent: total > 0 ? Math.round(((total - avail) / total) * 100) : 0,
+          }
+        } catch {
+          disk = null
+        }
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'application/json')
+        res.end(
+          JSON.stringify({
+            cpu: { percent: Math.round((load1 / cores) * 100), load1, cores },
+            memory: {
+              totalBytes: memTotal,
+              usedBytes: memUsed,
+              percent: memTotal > 0 ? Math.round((memUsed / memTotal) * 100) : 0,
+            },
+            disk,
+            uptimeSec: uptime(),
+          }),
+        )
       })
     },
   }

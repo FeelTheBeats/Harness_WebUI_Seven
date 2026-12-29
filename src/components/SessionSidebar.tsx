@@ -12,6 +12,7 @@ import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
 import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
+import { HostStatsPanel } from './HostStatsPanel';
 import { sessionBookmarks, useSessionBookmark } from '../store/sessionBookmarks';
 import { useBusySessionIds, useSessionMeta } from '../store/sessionStore';
 
@@ -384,6 +385,16 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
   }, [openSessionIds, ensureExtraSession]);
 
   const visible = tab === 'live' ? liveList : historyList;
+
+  // Every session the sidebar knows about, for the host board's
+  // main-vs-subagent parallelism counts.
+  const knownSessions = useMemo(() => {
+    const byId = new Map(sessions.map((s) => [s.id, s]));
+    for (const s of Object.values(extraSessions)) {
+      if (!byId.has(s.id)) byId.set(s.id, s);
+    }
+    return [...byId.values()];
+  }, [sessions, extraSessions]);
   const emptyText = query.trim()
     ? t('sidebar.noMatch')
     : tab === 'live'
@@ -503,6 +514,8 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
           ))
         )}
       </div>
+
+      <HostStatsPanel activeIds={activeIds} sessions={knownSessions} />
     </aside>
   );
 });
