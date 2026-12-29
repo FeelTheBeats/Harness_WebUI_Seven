@@ -2,10 +2,10 @@
 // useChatSession. All cross-pane state lives in the stores, so panes never
 // share composer/permission/model state.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { describeError } from '../../api/errors';
-import { forkSession } from '../../api/sessions';
+import { forkSession, getSession } from '../../api/sessions';
 import { listDirectoryEntries, listSubdirectoryNames } from '../../api/fs';
 import { parseCdCommand, parentDirectory, resolveDirectoryInput } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
@@ -19,6 +19,7 @@ import { SessionDiffPanel } from './SessionDiffPanel';
 import { terminalStore, type TerminalLine } from '../../store/terminalStore';
 import { useChatSession } from '../../features/chat/useChatSession';
 import { translateStored } from '../../lib/i18n';
+import { usePreferences } from '../../lib/preferences';
 import { useLanguage } from '../../lib/LanguageContext';
 
 interface ChatPaneProps {
@@ -125,6 +126,7 @@ export function ChatPane({
   registerActions,
 }: ChatPaneProps) {
   const { t } = useLanguage();
+  const prefs = usePreferences();
   const chat = useChatSession({
     cfg,
     paneId: pane.id,
@@ -201,6 +203,72 @@ export function ChatPane({
     ),
   });
 
+  // The fork carries the main conversation as context for the agent, but
+  // the sub-window starts empty: only messages exchanged after the fork
+  // was created are shown. Cutoff = fork session's creation time.
+  const [secondaryCutoff, setSecondaryCutoff] = useState<number | null>(() => {
+    try {
+      const raw = localStorage.getItem(
+        `seven.secondaryAt.${pane.id}.${pane.sessionId ?? 'new'}`,
+      );
+      const parsed = raw ? Number(raw) : NaN;
+      return Number.isFinite(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const secondaryVisibleMessages = useMemo(
+    () =>
+      secondaryCutoff
+        ? secondaryChat.view.messages.filter((m) => (m.time?.created ?? 0) >= secondaryCutoff)
+        : secondaryChat.view.messages,
+    [secondaryChat.view.messages, secondaryCutoff],
+  );
+
+  // Legacy forks (created before cutoffs were recorded) resolve their
+  // creation time on first open.
+  useEffect(() => {
+    if (!secondaryOpen || !secondarySessionId || secondaryCutoff) return;
+    let cancelled = false;
+    const mainKey = pane.sessionId;
+    void getSession(cfg, secondarySessionId)
+      .then((info) => {
+        if (cancelled || !info.time?.created) return;
+        setSecondaryCutoff(info.time.created);
+        try {
+          localStorage.setItem(
+            `seven.secondaryAt.${pane.id}.${mainKey ?? 'new'}`,
+            String(info.time.created),
+          );
+        } catch {
+          // storage unavailable — cutoff stays in-memory only
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [secondaryOpen, secondarySessionId, secondaryCutoff, cfg, pane.id, pane.sessionId]);
+
+  // Agent/model follow the main session while the sub-window is open.
+  useEffect(() => {
+    if (!secondaryOpen) return;
+    if (chat.selectedAgent && secondaryChat.selectedAgent !== chat.selectedAgent) {
+      secondaryChat.selectAgent(chat.selectedAgent);
+    }
+    if (chat.selectedModelKey && secondaryChat.selectedModelKey !== chat.selectedModelKey) {
+      secondaryChat.selectModel(chat.selectedModelKey);
+    }
+  }, [
+    secondaryOpen,
+    chat.selectedAgent,
+    chat.selectedModelKey,
+    secondaryChat.selectedAgent,
+    secondaryChat.selectedModelKey,
+    secondaryChat.selectAgent,
+    secondaryChat.selectModel,
+  ]);
+
   // Load (or migrate from the unbound slot) the secondary belonging to
   // the currently bound main session whenever it changes.
   useEffect(() => {
@@ -218,6 +286,15 @@ export function ChatPane({
       stored = null;
     }
     setSecondarySessionId((prev) => (prev === stored ? prev : stored));
+    try {
+      const rawCutoff = localStorage.getItem(
+        `seven.secondaryAt.${pane.id}.${pane.sessionId ?? 'new'}`,
+      );
+      const parsedCutoff = rawCutoff ? Number(rawCutoff) : NaN;
+      setSecondaryCutoff(Number.isFinite(parsedCutoff) ? parsedCutoff : null);
+    } catch {
+      setSecondaryCutoff(null);
+    }
   }, [pane.id, pane.sessionId]);
 
   // This pane itself is a side-chat fork: it does not offer another one.
@@ -236,6 +313,17 @@ export function ChatPane({
         sessionStore.setInfo(forked);
         rememberSecondaryId(forked.id);
         setSecondaryPersisted(forked.id, mainId);
+        if (forked.time?.created) {
+          setSecondaryCutoff(forked.time.created);
+          try {
+            localStorage.setItem(
+              `seven.secondaryAt.${pane.id}.${mainId ?? 'new'}`,
+              String(forked.time.created),
+            );
+          } catch {
+            // storage unavailable — cutoff stays in-memory only
+          }
+        }
       })
       .catch((err) => appendTerm('err', describeError(err).title))
       .finally(() => {
@@ -627,37 +715,43 @@ export function ChatPane({
             </div>
             <div className="min-h-0 flex-1">
               <MessageList
-                messages={secondaryChat.view.messages}
+                messages={secondaryVisibleMessages}
                 liveText={secondaryChat.view.liveText || undefined}
                 liveReasoning={secondaryChat.view.liveReasoning || undefined}
-                hasSession={secondarySessionId !== null}
+                hasSession
                 isBusy={secondaryChat.busy}
                 onReply={handleSecondaryReply}
               />
             </div>
             <PermissionBar pending={secondaryChat.pendingPermissions} onReply={secondaryChat.replyPermission} />
-            <Composer
-              draft={secondaryChat.draft}
-              onDraftChange={secondaryChat.setDraft}
-              attachments={secondaryChat.attachments}
-              onAddFiles={(files) => void secondaryChat.addFiles(files)}
-              onRemoveAttachment={secondaryChat.removeAttachment}
-              onSend={() => void secondaryChat.send()}
-              onInterrupt={() => void secondaryChat.interrupt()}
-              onFocusDirectory={focusDirectory}
-              registerTextarea={(el) => {
-                secondaryTextareaRef.current = el;
-              }}
-              busy={secondaryChat.busy}
-              busyAction={secondaryChat.busyAction}
-              agents={secondaryChat.agents}
-              agentValue={secondaryChat.selectedAgent}
-              onAgentChange={secondaryChat.selectAgent}
-              models={secondaryChat.models}
-              modelValue={secondaryChat.selectedModelKey}
-              onModelChange={secondaryChat.selectModel}
-              catalogLoaded={secondaryChat.catalogLoaded}
-            />
+            {/* Minimal sub-window input: no selectors or chrome — agent and
+                model are inherited from the main session, Enter sends. */}
+            <div className="border-t border-neutral-800 px-3 py-2">
+              <textarea
+                ref={(el) => {
+                  secondaryTextareaRef.current = el;
+                }}
+                value={secondaryChat.draft}
+                onChange={(e) => secondaryChat.setDraft(e.target.value)}
+                onPaste={(e) => {
+                  if (e.clipboardData.files.length > 0) {
+                    e.preventDefault();
+                    void secondaryChat.addFiles(Array.from(e.clipboardData.files));
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    const shouldSend = prefs.enterToSend || e.ctrlKey || e.metaKey;
+                    if (shouldSend) {
+                      e.preventDefault();
+                      void secondaryChat.send();
+                    }
+                  }
+                }}
+                rows={2}
+                className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] focus:outline-none"
+              />
+            </div>
           </div>
         )}
       </div>
