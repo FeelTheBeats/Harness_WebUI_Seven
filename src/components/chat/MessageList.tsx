@@ -367,7 +367,14 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
   const { t } = useLanguage();
   const prefs = usePreferences();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const nearBottomRef = useRef(true);
+  const contentRef = useRef<HTMLDivElement>(null);
+  // "Pinned" = the viewport is stuck to the latest message. While pinned,
+  // every content-height change (streaming text, finished tool cards,
+  // late-loading images) re-scrolls to the bottom; scrolling up unpins.
+  const pinnedRef = useRef(true);
+  // scrollHeight captured before prepending older messages, so the
+  // viewport can be re-anchored to the same message after the prepend.
+  const anchorHeightRef = useRef<number | null>(null);
   const [showJump, setShowJump] = useState(false);
 
   // Cap the rendered history: only the latest page is shown by default,
@@ -386,21 +393,54 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
   const hiddenCount = Math.max(0, messages.length - visibleCount);
   const visibleMessages = hiddenCount > 0 ? messages.slice(-visibleCount) : messages;
 
+  // A different conversation's history replaces the list wholesale:
+  // start pinned to its latest message again.
+  const prevFirstRef = useRef(firstMessageId);
+  useEffect(() => {
+    if (prevFirstRef.current !== firstMessageId) {
+      prevFirstRef.current = firstMessageId;
+      pinnedRef.current = true;
+    }
+  }, [firstMessageId]);
+
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const lastIsUser = messages[messages.length - 1]?.type === 'user';
-    if (prefs.followStreaming || nearBottomRef.current || lastIsUser) {
+    if (lastIsUser) pinnedRef.current = true;
+    if (prefs.followStreaming || pinnedRef.current) {
       el.scrollTop = el.scrollHeight;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length, liveText?.length, liveReasoning?.length, prefs.followStreaming]);
 
+  // Follow *height* changes, not just message-count changes: finished
+  // tool cards, late-loading images and the sliding pagination window
+  // all change the content height without changing the deps above.
+  useEffect(() => {
+    const content = contentRef.current;
+    const el = scrollRef.current;
+    if (!content || !el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (anchorHeightRef.current !== null) {
+        const delta = el.scrollHeight - anchorHeightRef.current;
+        anchorHeightRef.current = null;
+        if (delta !== 0) el.scrollTop += delta;
+        return;
+      }
+      if (pinnedRef.current) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [hasSession]);
+
   function handleScroll() {
     const el = scrollRef.current;
     if (!el) return;
     const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
-    nearBottomRef.current = remaining < 150;
+    pinnedRef.current = remaining < 150;
     setShowJump((prev) => {
       const far = remaining > 250;
       return prev === far ? prev : far;
@@ -410,7 +450,7 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
   function jumpToLatest() {
     const el = scrollRef.current;
     if (!el) return;
-    nearBottomRef.current = true;
+    pinnedRef.current = true;
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }
 
@@ -426,13 +466,26 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
 
   return (
     <div className="relative h-full">
-    <div ref={scrollRef} data-msg-list onScroll={handleScroll} className="h-full overflow-y-auto px-4 py-3">
-      <div className={`mx-auto w-full ${COLUMN_WIDTH_CLASS[prefs.messageColumnWidth]} space-y-3`}>
+    <div
+      ref={scrollRef}
+      data-msg-list
+      onScroll={handleScroll}
+      onWheel={(e) => {
+        // Intent to read older history unpins immediately, before the
+        // resulting scroll event (and any in-flight auto-scroll) races it.
+        if (e.deltaY < 0) pinnedRef.current = false;
+      }}
+      className="h-full overflow-y-auto px-4 py-3"
+    >
+      <div ref={contentRef} className={`mx-auto w-full ${COLUMN_WIDTH_CLASS[prefs.messageColumnWidth]} space-y-3`}>
       {hiddenCount > 0 && (
         <div className="flex justify-center">
           <button
             type="button"
-            onClick={() => setVisibleCount((c) => c + pageSize)}
+            onClick={() => {
+              anchorHeightRef.current = scrollRef.current?.scrollHeight ?? null;
+              setVisibleCount((c) => c + pageSize);
+            }}
             className="rounded-full border border-neutral-700 bg-neutral-900/70 px-3 py-1 text-[11px] text-neutral-300 hover:bg-neutral-800 hover:text-neutral-100"
           >
             {t('messages.showEarlier', { count: hiddenCount })}

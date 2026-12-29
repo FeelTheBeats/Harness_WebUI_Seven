@@ -38,6 +38,10 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
+        en: 'fix: message list stays pinned to the latest message while at the bottom (follows height changes from streaming/tool cards); loading earlier messages keeps your place',
+        cn: '修复：位于最新消息时保持贴底跟随（流式输出/工具卡片高度变化不再乱跳）；加载更早消息时保持当前阅读位置',
+      },
+      {
         en: 'feat: open any session in a standalone browser window (↗ in pane header or sidebar card)',
         cn: '新增：任意会话可在独立浏览器窗口打开（窗格标题栏或侧栏卡片的 ↗ 按钮）',
       },
