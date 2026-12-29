@@ -8,6 +8,7 @@ import { ConnectionStatusPill } from './components/ConnectionPanel';
 import { Dashboard } from './components/Dashboard';
 import { LanguageToggle } from './components/LanguageToggle';
 import { SettingsDialog } from './components/SettingsDialog';
+import { ShortcutsDialog } from './components/ShortcutsDialog';
 import { useLanguage } from './lib/LanguageContext';
 import { useServerConnection } from './hooks/useServerConnection';
 import { useTheme } from './hooks/useTheme';
@@ -18,6 +19,7 @@ function App() {
   const theme = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const { activeConfig, status } = connection;
   const connected = status === 'connected' && activeConfig !== null;
 
@@ -38,6 +40,16 @@ function App() {
               url={connection.activeConfig?.baseUrl ?? connection.draft.baseUrl}
               username={connection.draft.username}
             />
+            <button
+              type="button"
+              data-testid="shortcuts-open"
+              onClick={() => setShortcutsOpen(true)}
+              title={t('app.shortcuts')}
+              aria-label={t('app.shortcuts')}
+              className="shrink-0 rounded-full border border-neutral-700 bg-neutral-900/70 px-2.5 py-1.5 text-[11px] text-neutral-300 shadow-sm hover:bg-neutral-800"
+            >
+              ⌨ {t('app.shortcuts')}
+            </button>
             <button
               type="button"
               data-testid="changelog-open"
@@ -81,6 +93,8 @@ function App() {
         )}
 
         {changelogOpen && <ChangelogDialog onClose={() => setChangelogOpen(false)} />}
+
+        {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
 
         {settingsOpen && (
           <SettingsDialog

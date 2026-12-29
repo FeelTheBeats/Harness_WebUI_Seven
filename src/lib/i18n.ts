@@ -34,6 +34,7 @@ const en = {
   'app.connectPrompt':
     'Connect a server above — then panes appear here, one independent session each.',
   'app.changelog': 'Changelog',
+  'app.shortcuts': 'Shortcuts',
 
   // connection panel
   'connection.statusDisconnected': 'Not connected',
@@ -320,6 +321,7 @@ const cn: Record<TranslationKey, string> = {
     '多个独立的 OpenCode 会话并排运行——每个窗格都有自己的目录、模型、智能体与审批。',
   'app.connectPrompt': '在上方连接服务器——窗格将出现在这里，每个窗格对应一个独立会话。',
   'app.changelog': '更新日志',
+  'app.shortcuts': '快捷键',
 
   'connection.statusDisconnected': '未连接',
   'connection.statusConnecting': '连接中…',
