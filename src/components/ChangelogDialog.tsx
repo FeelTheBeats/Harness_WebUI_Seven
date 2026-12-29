@@ -38,6 +38,10 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
+        en: 'feat: pane header gains Delete session (with a confirmation dialog) — permanently removes the session, unlike closing/detaching the pane',
+        cn: '新增：窗格标题栏新增「删除会话」（带确认弹窗）——永久删除该会话，不同于关闭/分离窗格',
+      },
+      {
         en: 'fix: board mode hides the sidebar and is a passive card wall (Live/History toggle inside the board) — switching to it never opens a dialog; cards open sessions via explicit Open / ↗ buttons',
         cn: '修复：看板模式隐藏左侧会话栏，只显示卡片墙（看板内部可切换存活/历史）——切换到看板不再打开会话，卡片通过显式「打开 / ↗」按钮进入',
       },
