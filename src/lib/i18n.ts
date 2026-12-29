@@ -33,6 +33,7 @@ const en = {
     'Multiple independent OpenCode sessions, side by side — each pane owns its directory, model, agent, and approvals.',
   'app.connectPrompt':
     'Connect a server above — then panes appear here, one independent session each.',
+  'app.changelog': 'Changelog',
 
   // connection panel
   'connection.statusDisconnected': 'Not connected',
@@ -125,11 +126,17 @@ const en = {
   'composer.interrupt': 'Interrupt',
   'composer.sending': 'Sending…',
   'composer.send': 'Send',
+  'composer.attach': 'Attach',
+  'composer.attachTitle': 'Attach files (or paste / drop into the composer)',
+  'composer.removeAttachment': 'Remove attachment',
+  'composer.attachmentTooLarge': 'Attachment "{name}" exceeds the 20 MB server limit and was skipped.',
 
   // message list
   'messages.truncatedSuffix': '… (truncated, {count} chars)',
   'messages.reasoning': 'Reasoning',
   'messages.attachments': '{count} attachment(s)',
+  'messages.showDetail': 'Show detail',
+  'messages.hideDetail': 'Hide detail',
   'messages.skill': 'skill',
   'messages.exitCode': ' · exit {code}',
   'messages.agentSwitched': 'agent → {agent}',
@@ -312,6 +319,7 @@ const cn: Record<TranslationKey, string> = {
   'app.tagline':
     '多个独立的 OpenCode 会话并排运行——每个窗格都有自己的目录、模型、智能体与审批。',
   'app.connectPrompt': '在上方连接服务器——窗格将出现在这里，每个窗格对应一个独立会话。',
+  'app.changelog': '更新日志',
 
   'connection.statusDisconnected': '未连接',
   'connection.statusConnecting': '连接中…',
@@ -396,10 +404,16 @@ const cn: Record<TranslationKey, string> = {
   'composer.interrupt': '中断',
   'composer.sending': '发送中…',
   'composer.send': '发送',
+  'composer.attach': '附件',
+  'composer.attachTitle': '添加附件（也可粘贴/拖放到输入框）',
+  'composer.removeAttachment': '移除附件',
+  'composer.attachmentTooLarge': '附件「{name}」超过服务端 20 MB 上限，已跳过。',
 
   'messages.truncatedSuffix': '…（已截断，共 {count} 字符）',
   'messages.reasoning': '推理过程',
   'messages.attachments': '{count} 个附件',
+  'messages.showDetail': '展开详情',
+  'messages.hideDetail': '收起详情',
   'messages.skill': '技能',
   'messages.exitCode': ' · 退出码 {code}',
   'messages.agentSwitched': '智能体 → {agent}',

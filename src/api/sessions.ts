@@ -98,10 +98,19 @@ export async function forkSession(
   return getClient(cfg).session.fork({ sessionID });
 }
 
+/** One file to attach to a prompt. `uri` may be a `data:` URL (≤20 MB
+ * per the server's PromptInput.FileAttachment schema), a `file:` URL on
+ * the server, or a `media:` ref. */
+export interface PromptFileInput {
+  uri: string;
+  name?: string;
+}
+
 /**
  * POST /api/session/:sessionID/prompt — `text` is required in
- * SessionPromptInput. The SDK unwraps `{data: SessionInboxUser}`, so this
- * returns a bare SessionInboxUser.
+ * SessionPromptInput (may be empty when files are attached). The SDK
+ * unwraps `{data: SessionInboxUser}`, so this returns a bare
+ * SessionInboxUser.
  */
 export async function promptSession(
   cfg: ServerConfig,
@@ -111,12 +120,16 @@ export async function promptSession(
     id?: string;
     delivery?: 'steer' | 'queue';
     resume?: boolean;
+    files?: PromptFileInput[];
   },
 ): Promise<SessionInboxUser> {
   return getClient(cfg).session.prompt({
     sessionID,
     id: opts?.id,
     text,
+    files: opts?.files?.length
+      ? opts.files.map((file) => ({ uri: file.uri, name: file.name, source: { type: 'inline' as const } }))
+      : undefined,
     delivery: opts?.delivery,
     resume: opts?.resume,
   });

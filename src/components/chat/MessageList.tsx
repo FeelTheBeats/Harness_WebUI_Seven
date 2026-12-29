@@ -203,6 +203,54 @@ function AssistantMessage({
   );
 }
 
+/** Persisted attachments store raw base64 + mime (Prompt.FileAttachment). */
+function fileDataUrl(file: { data: string; mime: string }): string {
+  return file.data.startsWith('data:') ? file.data : `data:${file.mime};base64,${file.data}`;
+}
+
+const SYSTEM_INLINE_MAX_CHARS = 400;
+
+function SystemNotice({ description, text }: { description?: string; text: string }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const lineCount = text.split('\n').length;
+  if (text.length <= SYSTEM_INLINE_MAX_CHARS && lineCount <= 3) {
+    return (
+      <p className="text-center text-xs text-neutral-600">
+        {description ? `${description}: ` : ''}
+        <span className="whitespace-pre-wrap">{text}</span>
+      </p>
+    );
+  }
+  // Long system/synthetic notices (e.g. instruction-catalog updates) are
+  // server bookkeeping, not conversation: collapse to one line by default
+  // instead of dumping the whole payload into the transcript.
+  const firstLine = text.split('\n').find((line) => line.trim()) ?? text;
+  const head = description ? `${description}: ${firstLine}` : firstLine;
+  const label = head.length > 160 ? `${head.slice(0, 160)}…` : head;
+  return (
+    <div className="text-center text-xs text-neutral-500">
+      <p className="truncate" title={head}>
+        <span>{label}</span>{' '}
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="shrink-0 text-neutral-400 underline underline-offset-2 hover:text-neutral-100"
+        >
+          {open ? t('messages.hideDetail') : t('messages.showDetail')}
+        </button>
+      </p>
+      {open && (
+        <div className="mx-auto mt-1 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded border border-neutral-800 bg-neutral-900/60 px-3 py-2 text-left text-[11px] text-neutral-400">
+          {description ? `${description}:\n` : ''}
+          {text}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MessageRow({
   message,
   onReply,
@@ -220,9 +268,27 @@ function MessageRow({
               {message.text}
             </div>
             {(message.files?.length ?? 0) > 0 && (
-              <p className="mt-1 text-[11px] text-neutral-500">
-                {t('messages.attachments', { count: message.files?.length ?? 0 })}
-              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {message.files!.map((file, i) =>
+                  file.mime.startsWith('image/') ? (
+                    <img
+                      key={i}
+                      src={fileDataUrl(file)}
+                      alt={file.name ?? ''}
+                      title={file.name}
+                      className="max-h-40 max-w-full rounded-md border border-neutral-700 object-contain"
+                    />
+                  ) : (
+                    <span
+                      key={i}
+                      title={`${file.name ?? file.mime} (${file.mime})`}
+                      className="max-w-full truncate rounded border border-neutral-700 bg-neutral-900/70 px-1.5 py-0.5 text-[11px] text-neutral-400"
+                    >
+                      {file.name ?? file.mime}
+                    </span>
+                  ),
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -231,12 +297,7 @@ function MessageRow({
       return <AssistantMessage message={message} onReply={onReply} />;
     case 'system':
     case 'synthetic':
-      return (
-        <p className="text-center text-xs text-neutral-600">
-          {message.description ? `${message.description}: ` : ''}
-          <span className="whitespace-pre-wrap">{message.text}</span>
-        </p>
-      );
+      return <SystemNotice description={message.description} text={message.text} />;
     case 'skill':
       return (
         <p className="text-center text-xs text-neutral-500">

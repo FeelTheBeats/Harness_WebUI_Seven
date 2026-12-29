@@ -268,7 +268,9 @@ export function ChatPane({
   function handleSend() {
     const trimmed = chat.draft.trim();
     const slashCmd = trimmed.startsWith('/') ? trimmed.slice(1) : trimmed;
-    const cdTarget = parseCdCommand(slashCmd, pane.directory, prevDir);
+    // A /cd draft carrying attachments is a message, not a directory change.
+    const cdTarget =
+      chat.attachments.length === 0 ? parseCdCommand(slashCmd, pane.directory, prevDir) : null;
     if (cdTarget) {
       onDirectoryChange(pane.id, cdTarget);
       chat.setDraft('');
@@ -445,6 +447,9 @@ export function ChatPane({
       <Composer
         draft={chat.draft}
         onDraftChange={chat.setDraft}
+        attachments={chat.attachments}
+        onAddFiles={(files) => void chat.addFiles(files)}
+        onRemoveAttachment={chat.removeAttachment}
         onSend={handleSend}
         onInterrupt={() => void chat.interrupt()}
         onFocusDirectory={focusDirectory}

@@ -25,6 +25,7 @@ import {
 } from '../../api/sessions';
 import { listPendingPermissions, replyToPermission, type PermissionDecision } from '../../api/permissions';
 import type { ServerConfig } from '../../lib/connection';
+import { translateStored } from '../../lib/i18n';
 import { messageStore, useSessionMessages } from '../../store/messageStore';
 import { permissionStore, usePendingPermissions } from '../../store/permissionStore';
 import { sessionStore, useSessionMeta } from '../../store/sessionStore';
@@ -39,6 +40,25 @@ export interface UseChatSessionArgs {
 
 const UNTOUCHED = '__untouched__';
 const NEW_SESSION_TOUCH = '__new_session__';
+
+/** Server-side cap for one PromptInput.FileAttachment `data:` URL. */
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
+export interface PendingAttachment {
+  /** `data:<mime>;base64,…` URL, sent as the prompt file `uri`. */
+  uri: string;
+  mime: string;
+  name?: string;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error ?? new Error('failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
 
 function modelKey(model: { providerID: string; modelID: string }): string {
   return `${model.providerID}/${model.modelID}`;
@@ -85,6 +105,37 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
       // storage unavailable — draft simply stays in memory
     }
   }, [draftKey, draft]);
+
+  // ---- Pending attachments (pane-local, in-memory only: data URLs can be
+  // megabytes, so unlike the text draft they are not persisted to storage)
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+
+  const addFiles = useCallback(async (files: File[]) => {
+    if (files.length === 0) return;
+    const accepted: PendingAttachment[] = [];
+    for (const file of files) {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        setActionError({ title: translateStored('composer.attachmentTooLarge', { name: file.name }) });
+        continue;
+      }
+      try {
+        accepted.push({
+          uri: await readFileAsDataUrl(file),
+          mime: file.type || 'application/octet-stream',
+          name: file.name || undefined,
+        });
+      } catch (err) {
+        setActionError(describeError(err));
+      }
+    }
+    if (accepted.length > 0) {
+      setAttachments((prev) => [...prev, ...accepted]);
+    }
+  }, []);
+
+  const removeAttachment = useCallback((index: number) => {
+    setAttachments((prev) => prev.filter((_, i) => i !== index));
+  }, []);
 
   // ---- Message sync (REST snapshot; latest page, oldest first)
   const syncInFlightRef = useRef<string | null>(null);
@@ -271,7 +322,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
   // ---- Actions
   const send = useCallback(async () => {
     const text = draft.trim();
-    if (!text || busyAction) return;
+    if ((!text && attachments.length === 0) || busyAction) return;
     setBusyAction(true);
     setActionError(null);
     try {
@@ -304,8 +355,10 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
       await promptSession(cfg, targetID, text, {
         id: messageId,
         delivery: 'steer',
+        files: attachments,
       });
       setDraft('');
+      setAttachments([]);
       sessionStore.setStatus(targetID, { type: 'busy' });
       messageStore.requestSync(targetID);
     } catch (err) {
@@ -313,7 +366,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     } finally {
       setBusyAction(false);
     }
-  }, [busyAction, cfg, directory, draft, meta, onSessionChange, paneId, selectedAgent, selectedModelKey, sessionId]);
+  }, [attachments, busyAction, cfg, directory, draft, meta, onSessionChange, paneId, selectedAgent, selectedModelKey, sessionId]);
 
   const interrupt = useCallback(async () => {
     if (!sessionId) return;
@@ -379,6 +432,9 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     selectModel,
     draft,
     setDraft,
+    attachments,
+    addFiles,
+    removeAttachment,
     send,
     interrupt,
     detachSession,
