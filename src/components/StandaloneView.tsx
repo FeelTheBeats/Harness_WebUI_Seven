@@ -93,7 +93,6 @@ export function StandaloneView({
           setDirectory(dir);
         }}
         onSplit={() => undefined}
-        onOpenSecondaryPane={undefined}
         onClosePane={() => {
           const id = sessionId;
           void (async () => {

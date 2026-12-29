@@ -384,39 +384,6 @@ export function Dashboard({ cfg }: DashboardProps) {
     [layout, fullscreenPaneId, closeSession],
   );
 
-  // Side chat: open (or focus) the secondary session in its own pane,
-  // split to the right of the main pane so both stay side by side.
-  const openSecondaryPane = useCallback(
-    (fromPaneId: string, secondarySessionId: string | null) => {
-      const from = leaves.find((leaf) => leaf.id === fromPaneId);
-      if (!from) return;
-      if (secondarySessionId) markSessionOpened(secondarySessionId);
-      if (secondarySessionId) {
-        const existing = leaves.find((leaf) => leaf.sessionId === secondarySessionId);
-        if (existing) {
-          setFocusedPaneId(existing.id);
-          setAutoFocusPaneId(existing.id);
-          setFullscreenPaneId(null);
-          setMode('geek');
-          requestAnimationFrame(() => paneActionsRef.current.get(existing.id)?.focusComposer());
-          return;
-        }
-      }
-      if (leaves.length >= MAX_PANES) return;
-      const result = layout.splitLeaf(fromPaneId, 'horizontal', from.directory);
-      if (!result.newPaneId) return;
-      if (secondarySessionId) {
-        layout.setLeafSession(result.newPaneId, secondarySessionId);
-      }
-      setFocusedPaneId(result.newPaneId);
-      setAutoFocusPaneId(result.newPaneId);
-      setFullscreenPaneId(null);
-      setMode('geek');
-      requestAnimationFrame(() => paneActionsRef.current.get(result.newPaneId)?.focusComposer());
-    },
-    [layout, leaves, markSessionOpened],
-  );
-
   const renderLeaf = useCallback(
     (leaf: PaneLeaf) => (
       <div
@@ -432,7 +399,6 @@ export function Dashboard({ cfg }: DashboardProps) {
           isFullscreen={fullscreenPaneId === leaf.id}
           onSessionChange={handleSessionChange}
           onDirectoryChange={handleDirectoryChange}
-          onOpenSecondaryPane={openSecondaryPane}
           onSplit={(paneId, direction) => {
             const result = layout.splitLeaf(paneId, direction, leaf.directory);
             if (result.newPaneId) {
@@ -458,7 +424,6 @@ export function Dashboard({ cfg }: DashboardProps) {
       handleSessionChange,
       layout,
       focusDirectoryBar,
-      openSecondaryPane,
     ],
   );
 
@@ -566,7 +531,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       {focusedLeaf && (
         <div
           data-testid="dir-bar"
-          className="flex items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-950/60 px-3 py-1.5 shadow-2xl"
+          className="relative z-50 flex items-center gap-2 rounded-xl border border-neutral-700 bg-neutral-950/60 px-3 py-1.5 shadow-2xl"
         >
           <span className="hidden shrink-0 text-[11px] font-medium text-neutral-400 sm:inline">{t('dir.barTitle')}</span>
           <div className="min-w-0 flex-1">

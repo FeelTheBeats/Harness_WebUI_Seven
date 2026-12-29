@@ -38,6 +38,10 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
+        en: 'fix: directory-bar popup layering — the bar now sits above panes/sidebar so its dropdown is never covered',
+        cn: '修复：目录栏弹窗层级——目录栏提升到窗格/侧栏之上，补全弹窗不再被遮挡',
+      },
+      {
         en: 'feat: closing a pane (✕ or detach) moves its session to History and interrupts its backend execution — it leaves Live lists and the Alt+↑/↓ cycle until reopened',
         cn: '新增：关闭窗格（✕ 或分离）后该会话进入历史并停止后端执行——离开存活列表与 Alt+↑/↓ 循环，重新打开后恢复',
       },
@@ -66,8 +70,8 @@ const RELEASES: Release[] = [
         cn: '新增：Alt+I 快速聚焦消息输入框（Alt+P、输入框外 Ctrl+Enter 同样有效）；Alt+↑/↓ 切换会话后光标自动落到输入框',
       },
       {
-        en: 'feat: each conversation gains a side chat in its own pane beside the main one (independent fork), for quick questions while the main conversation runs',
-        cn: '新增：每个对话的副对话在右侧独立窗格打开，与主窗格横向并列（独立分叉会话），主对话运行时可在此简单提问',
+        en: 'feat: each conversation gains a side-chat sub-window inside its pane, beside the main conversation (independent fork), for quick questions while the main one runs',
+        cn: '新增：每个对话可在原窗格内的子窗口与主对话横向并列副对话（独立分叉会话），主对话运行时可在此简单提问',
       },
       {
         en: 'feat: Alt+↑/Alt+↓ cycles the sidebar Live sessions in the focused pane, with a highlight ring',

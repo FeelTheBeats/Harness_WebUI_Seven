@@ -160,7 +160,8 @@ const en = {
   // chat pane header + terminal commands
   'pane.diff': 'Diff',
   'pane.secondary': 'Side chat',
-  'pane.secondaryTitle': 'Open side chat in its own pane on the right (independent fork)',
+  'pane.secondaryTitle': 'Side chat sub-window inside this pane (independent fork)',
+  'pane.secondaryDesc': 'Independent session — does not disturb the main conversation',
   'pane.openExternal': 'Open in window',
   'pane.openExternalTitle': 'Open this session in a separate browser window',
   'pane.new': 'New',
@@ -451,7 +452,8 @@ const cn: Record<TranslationKey, string> = {
 
   'pane.diff': '差异',
   'pane.secondary': '副对话',
-  'pane.secondaryTitle': '在右侧独立窗格打开副对话（独立分叉会话）',
+  'pane.secondaryTitle': '在本窗格内的子窗口打开副对话（独立分叉会话）',
+  'pane.secondaryDesc': '独立会话 — 不影响主对话运行',
   'pane.openExternal': '独立窗口',
   'pane.openExternalTitle': '在独立浏览器窗口打开此会话',
   'pane.new': '新建',
