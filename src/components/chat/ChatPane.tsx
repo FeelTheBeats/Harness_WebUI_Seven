@@ -82,6 +82,13 @@ function formatLsColumns(names: string[]): string[] {
   return lines;
 }
 
+/** Open a session in a standalone browser window (single-pane view via
+ * the `?session=&directory=` params handled in App/StandaloneView). */
+export function openStandaloneWindow(sessionId: string, directory: string): void {
+  const params = new URLSearchParams({ session: sessionId, directory });
+  window.open(`${window.location.pathname}?${params.toString()}`, '_blank', 'popup,width=1100,height=800');
+}
+
 /** Session ids that are side-chat forks (their panes hide the Side chat button). */
 function readSecondaryIds(): string[] {
   try {
@@ -488,6 +495,18 @@ export function ChatPane({
           >
             ⧉↓
           </button>
+          {pane.sessionId && (
+            <button
+              type="button"
+              data-testid="open-external"
+              className={headerButtonClass}
+              onClick={() => openStandaloneWindow(pane.sessionId!, pane.directory)}
+              title={t('pane.openExternalTitle')}
+              aria-label={t('pane.openExternal')}
+            >
+              ↗
+            </button>
+          )}
           <button
             type="button"
             className={headerButtonClass}

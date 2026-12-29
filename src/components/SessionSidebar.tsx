@@ -12,6 +12,7 @@ import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
 import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
+import { openStandaloneWindow } from './chat/ChatPane';
 import { sessionBookmarks, useSessionBookmark } from '../store/sessionBookmarks';
 import { useBusySessionIds, useSessionMeta } from '../store/sessionStore';
 
@@ -134,6 +135,19 @@ function SidebarCard({
           </span>
         )}
       </button>
+
+      {!editing && (
+        <button
+          type="button"
+          data-testid="sidebar-open-external"
+          aria-label={t('pane.openExternal')}
+          title={t('pane.openExternalTitle')}
+          onClick={() => openStandaloneWindow(session.id, directory)}
+          className="absolute right-8 bottom-2 rounded px-1 text-xs leading-none text-neutral-500 hover:text-emerald-300"
+        >
+          ↗
+        </button>
+      )}
 
       {!editing && (
         <button

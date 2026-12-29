@@ -1,7 +1,7 @@
 // Composition root: connection hook + dashboard. Phase 1 diagnostic panels
 // remain available in a collapsed section for regression checks.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { ChangelogDialog } from './components/ChangelogDialog';
 import { ConnectionStatusPill } from './components/ConnectionPanel';
@@ -9,6 +9,7 @@ import { Dashboard } from './components/Dashboard';
 import { LanguageToggle } from './components/LanguageToggle';
 import { SettingsDialog } from './components/SettingsDialog';
 import { ShortcutsDialog } from './components/ShortcutsDialog';
+import { StandaloneView } from './components/StandaloneView';
 import { useLanguage } from './lib/LanguageContext';
 import { useServerConnection } from './hooks/useServerConnection';
 import { useTheme } from './hooks/useTheme';
@@ -22,6 +23,14 @@ function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const { activeConfig, status } = connection;
   const connected = status === 'connected' && activeConfig !== null;
+
+  // Standalone session window: ?session=<id>&directory=<dir> renders one
+  // session full-window instead of the multi-pane dashboard.
+  const standaloneParams = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get('session');
+    return sessionId ? { sessionId, directory: params.get('directory') } : null;
+  }, []);
 
   // Pressing `?` outside any input opens the shortcuts reference. Inside
   // inputs (composer, directory prompt, ...) `?` stays literal text.
@@ -89,7 +98,15 @@ function App() {
         </header>
 
         {connected && activeConfig ? (
-          <Dashboard cfg={activeConfig} />
+          standaloneParams ? (
+            <StandaloneView
+              cfg={activeConfig}
+              initialSessionId={standaloneParams.sessionId}
+              initialDirectory={standaloneParams.directory}
+            />
+          ) : (
+            <Dashboard cfg={activeConfig} />
+          )
         ) : (
           <p className="text-sm text-neutral-500">
             {t('app.connectPrompt')}
