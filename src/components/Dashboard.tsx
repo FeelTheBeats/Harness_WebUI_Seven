@@ -339,6 +339,38 @@ export function Dashboard({ cfg }: DashboardProps) {
     [layout, fullscreenPaneId],
   );
 
+  // Side chat: open (or focus) the secondary session in its own pane,
+  // split to the right of the main pane so both stay side by side.
+  const openSecondaryPane = useCallback(
+    (fromPaneId: string, secondarySessionId: string | null) => {
+      const from = leaves.find((leaf) => leaf.id === fromPaneId);
+      if (!from) return;
+      if (secondarySessionId) {
+        const existing = leaves.find((leaf) => leaf.sessionId === secondarySessionId);
+        if (existing) {
+          setFocusedPaneId(existing.id);
+          setAutoFocusPaneId(existing.id);
+          setFullscreenPaneId(null);
+          setMode('geek');
+          requestAnimationFrame(() => paneActionsRef.current.get(existing.id)?.focusComposer());
+          return;
+        }
+      }
+      if (leaves.length >= MAX_PANES) return;
+      const result = layout.splitLeaf(fromPaneId, 'horizontal', from.directory);
+      if (!result.newPaneId) return;
+      if (secondarySessionId) {
+        layout.setLeafSession(result.newPaneId, secondarySessionId);
+      }
+      setFocusedPaneId(result.newPaneId);
+      setAutoFocusPaneId(result.newPaneId);
+      setFullscreenPaneId(null);
+      setMode('geek');
+      requestAnimationFrame(() => paneActionsRef.current.get(result.newPaneId)?.focusComposer());
+    },
+    [layout, leaves],
+  );
+
   const renderLeaf = useCallback(
     (leaf: PaneLeaf) => (
       <div
@@ -354,6 +386,7 @@ export function Dashboard({ cfg }: DashboardProps) {
           isFullscreen={fullscreenPaneId === leaf.id}
           onSessionChange={handleSessionChange}
           onDirectoryChange={handleDirectoryChange}
+          onOpenSecondaryPane={openSecondaryPane}
           onSplit={(paneId, direction) => {
             const result = layout.splitLeaf(paneId, direction, leaf.directory);
             if (result.newPaneId) {
@@ -379,6 +412,7 @@ export function Dashboard({ cfg }: DashboardProps) {
       handleSessionChange,
       layout,
       focusDirectoryBar,
+      openSecondaryPane,
     ],
   );
 

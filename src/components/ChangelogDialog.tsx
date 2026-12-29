@@ -42,8 +42,8 @@ const RELEASES: Release[] = [
         cn: '新增：Alt+I 快速聚焦消息输入框（Alt+P、输入框外 Ctrl+Enter 同样有效）；Alt+↑/↓ 切换会话后光标自动落到输入框',
       },
       {
-        en: 'feat: each pane gains a collapsible side chat (independent fork) for quick questions while the main conversation runs',
-        cn: '新增：每个窗格可开合「副对话」面板（独立分叉会话），主对话运行时可在此简单提问',
+        en: 'feat: each conversation gains a side chat in its own pane beside the main one (independent fork), for quick questions while the main conversation runs',
+        cn: '新增：每个对话的副对话在右侧独立窗格打开，与主窗格横向并列（独立分叉会话），主对话运行时可在此简单提问',
       },
       {
         en: 'feat: Alt+↑/Alt+↓ cycles the sidebar Live sessions in the focused pane, with a highlight ring',
