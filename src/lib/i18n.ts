@@ -34,6 +34,12 @@ const en = {
   'app.connectPrompt':
     'Connect a server above — then panes appear here, one independent session each.',
   'app.changelog': 'Changelog',
+  'newsession.title': 'New session',
+  'newsession.directory': 'Directory',
+  'newsession.name': 'Title (optional)',
+  'newsession.namePlaceholder': 'Auto-generated if empty',
+  'newsession.create': 'Create',
+  'newsession.creating': 'Creating…',
   'app.shortcuts': 'Shortcuts',
 
   // connection panel
@@ -337,6 +343,12 @@ const cn: Record<TranslationKey, string> = {
     '多个独立的 OpenCode 会话并排运行——每个窗格都有自己的目录、模型、智能体与审批。',
   'app.connectPrompt': '在上方连接服务器——窗格将出现在这里，每个窗格对应一个独立会话。',
   'app.changelog': '更新日志',
+  'newsession.title': '新建会话',
+  'newsession.directory': '目录',
+  'newsession.name': '标题（可选）',
+  'newsession.namePlaceholder': '留空则自动生成',
+  'newsession.create': '创建',
+  'newsession.creating': '创建中…',
   'app.shortcuts': '快捷键',
 
   'connection.statusDisconnected': '未连接',

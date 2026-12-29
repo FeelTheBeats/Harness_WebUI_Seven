@@ -58,6 +58,10 @@ const RELEASES: Release[] = [
         cn: '新增：任意会话可在独立浏览器窗口打开（窗格标题栏或侧栏卡片的 ↗ 按钮）',
       },
       {
+        en: 'feat: Alt+N opens a new-session dialog (directory/title/agent/model) for the current pane; pane-header New button removed',
+        cn: '新增：Alt+N 打开新建会话窗口（当前目录/标题/智能体/模型，回车创建）；移除窗格内「新建」按钮',
+      },
+      {
         en: 'fix: standalone windows subscribe to realtime events (replies render live instead of stuck “generating”) and invalid session URLs deterministically show an error',
         cn: '修复：独立窗口订阅实时事件（回复即时渲染，不再卡在生成中）；无效的独立窗口会话链接确定性显示错误',
       },

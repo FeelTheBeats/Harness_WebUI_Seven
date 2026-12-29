@@ -27,6 +27,7 @@ import type { OpenCodeEvent, SessionInfo } from '@opencode/client/promise';
 
 import { BoardMode } from './BoardMode';
 import { HostStatsPanel } from './HostStatsPanel';
+import { NewSessionDialog } from './NewSessionDialog';
 import { SessionSidebar, type SessionSidebarHandle } from './SessionSidebar';
 import { ChatPane, type PaneActions } from './chat/ChatPane';
 import { DirectoryField } from './chat/DirectoryField';
@@ -46,6 +47,7 @@ export function Dashboard({ cfg }: DashboardProps) {
   const [focusedPaneId, setFocusedPaneId] = useState<string | null>(null);
   const [fullscreenPaneId, setFullscreenPaneId] = useState<string | null>(null);
   const [autoFocusPaneId, setAutoFocusPaneId] = useState<string | null>(null);
+  const [newSessionTarget, setNewSessionTarget] = useState<{ paneId: string; directory: string } | null>(null);
   const paneActionsRef = useRef(new Map<string, PaneActions>());
   const sidebarRef = useRef<SessionSidebarHandle | null>(null);
 
@@ -155,7 +157,7 @@ export function Dashboard({ cfg }: DashboardProps) {
 
   // Global keyboard shortcuts (work from any focus target inside the panes):
   //   Alt+T / Ctrl+`  focus the focused pane's terminal prompt
-  //   Alt+N           create a new session in the focused pane's directory
+  //   Alt+N           new-session dialog for the focused pane's directory
   //   Alt+B           toggle geek <> board mode
   //   Alt+↑ / Alt+↓   cycle the sidebar Live sessions in the focused pane
   //   Alt+I           focus the focused pane's message composer
@@ -202,7 +204,11 @@ export function Dashboard({ cfg }: DashboardProps) {
       event.preventDefault();
       if (isTerminalFocus) actions.focusTerminal();
       else if (isComposerFocus) actions.focusComposer();
-      else actions.createSessionHere();
+      else {
+        // Alt+N: choose basics in a dialog, then create in this directory.
+        const target = leaves.find((leaf) => leaf.id === targetId);
+        if (target) setNewSessionTarget({ paneId: target.id, directory: target.directory });
+      }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -609,6 +615,25 @@ export function Dashboard({ cfg }: DashboardProps) {
           )}
         </div>
       </div>
+
+      {newSessionTarget && (
+        <NewSessionDialog
+          cfg={cfg}
+          directory={newSessionTarget.directory}
+          onClose={() => setNewSessionTarget(null)}
+          onCreated={(sessionId) => {
+            const targetPaneId = newSessionTarget.paneId;
+            layout.setLeafSession(targetPaneId, sessionId);
+            markSessionOpened(sessionId);
+            setFocusedPaneId(targetPaneId);
+            setAutoFocusPaneId(targetPaneId);
+            setFullscreenPaneId(null);
+            setMode('geek');
+            setNewSessionTarget(null);
+            requestAnimationFrame(() => paneActionsRef.current.get(targetPaneId)?.focusComposer());
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -623,9 +623,6 @@ export function ChatPane({
               >
                 {t('pane.fork')}
               </button>
-              <button type="button" className={headerButtonClass} onClick={chat.detachSession}>
-                {t('pane.new')}
-              </button>
             </>
           )}
           <button
