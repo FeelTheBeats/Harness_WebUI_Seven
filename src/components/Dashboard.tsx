@@ -580,6 +580,7 @@ export function Dashboard({ cfg }: DashboardProps) {
               <BoardMode
                 cfg={cfg}
                 additionalDirectories={leaves.map((leaf) => leaf.directory)}
+                openSessionIds={openSessionIds}
                 onOpenSession={enterSession}
               />
             </div>

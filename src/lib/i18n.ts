@@ -272,6 +272,8 @@ const en = {
     'No favorite sessions yet — star a card with ☆ at its top right and it will appear here',
   'board.noSessions':
     'No sessions yet — switch to geek mode, cd to a directory, and type a message to create one',
+  'board.noLive': 'No live sessions right now — running, open-in-pane, or active within 24h sessions will appear here',
+  'board.open': 'Open',
 
   // diff panel
   'diff.noChanges': 'No changes.',
@@ -554,6 +556,8 @@ const cn: Record<TranslationKey, string> = {
   'board.favOnly': '★ 只看收藏',
   'board.noFavorites': '还没有收藏的会话——点卡片右上角 ☆ 收藏后会出现在这里',
   'board.noSessions': '还没有会话——切到极客模式用 cd 选目录后输入消息创建',
+  'board.noLive': '目前没有存活的会话——正在运行、已在窗格打开或 24 小时内活跃的会话会出现在这里',
+  'board.open': '打开',
 
   'diff.noChanges': '无更改。',
   'diff.more': '（更多）',

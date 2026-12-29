@@ -38,6 +38,10 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
+        en: 'fix: board mode is a passive wall of live sessions only — switching to it never opens a dialog; cards open sessions via explicit Open / ↗ buttons',
+        cn: '修复：看板模式只显示存活会话且无对话框——切换到看板不再打开会话，卡片通过显式「打开 / ↗」按钮进入',
+      },
+      {
         en: 'fix: message list stays pinned to the latest message while at the bottom (follows height changes from streaming/tool cards); loading earlier messages keeps your place',
         cn: '修复：位于最新消息时保持贴底跟随（流式输出/工具卡片高度变化不再乱跳）；加载更早消息时保持当前阅读位置',
       },

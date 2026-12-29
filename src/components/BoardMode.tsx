@@ -1,23 +1,34 @@
-// Board mode: all OpenCode sessions as clickable cards, grouped by directory.
+// Board mode: a passive wall of LIVE sessions (running, open in a pane,
+// or active within 24h) as cards grouped by directory. The board itself
+// has no conversation pane — opening a session is an explicit per-card
+// action (Open in the geek view, or ↗ in a standalone window), never a
+// side effect of merely switching to or browsing the board.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, SessionInfo } from '@opencode/client/promise';
 
 import { describeError, type DisplayError } from '../api/errors';
-import { listSessions } from '../api/sessions';
+import { getActiveSessions, listSessions } from '../api/sessions';
 import { listProjects } from '../api/server';
 import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
 import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
 import { sessionBookmarks, useFavoriteSessionIds, useSessionBookmark } from '../store/sessionBookmarks';
-import { useSessionMeta } from '../store/sessionStore';
+import { useBusySessionIds, useSessionMeta } from '../store/sessionStore';
+import { openStandaloneWindow } from './chat/ChatPane';
 
 export interface BoardModeProps {
   cfg: ServerConfig;
   additionalDirectories?: string[]; // pane directories to include even if not recent projects
+  /** Sessions currently bound in a pane (part of the Live definition). */
+  openSessionIds?: ReadonlySet<string>;
   onOpenSession: (session: SessionInfo) => void;
 }
+
+const ACTIVE_POLL_MS = 5_000;
+/** "Live" window identical to the sidebar's: recent activity counts. */
+const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 interface DirectoryGroup {
   directory: string;
@@ -72,12 +83,7 @@ function SessionCard({
         bookmark.favorite ? 'border-amber-700/60' : 'border-neutral-700'
       }`}
     >
-      <button
-        type="button"
-        data-testid="session-card"
-        onClick={() => onOpenSession(session)}
-        className="block w-full p-3 pr-12 text-left"
-      >
+      <div data-testid="session-card" className="block w-full p-3 pr-12">
         <span className="flex items-start gap-2">
           <span
             className="min-w-0 flex-1 truncate font-medium tracking-tight text-neutral-100"
@@ -106,7 +112,7 @@ function SessionCard({
           {sessionDirectory}
         </span>
         {metaRow && (
-          <span className="mt-1 block truncate text-xs text-neutral-500" title={metaRow}>
+          <span className="mt-1 block text-xs leading-relaxed text-neutral-500" title={metaRow}>
             {metaRow}
           </span>
         )}
@@ -115,7 +121,27 @@ function SessionCard({
             {t('board.notePrefix', { note: bookmark.note })}
           </span>
         )}
-      </button>
+        <span className="mt-2.5 flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="session-open"
+            onClick={() => onOpenSession(session)}
+            className="shrink-0 rounded-full border border-emerald-700 bg-emerald-950/40 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-900/50"
+          >
+            {t('board.open')}
+          </button>
+          <button
+            type="button"
+            data-testid="session-open-external"
+            aria-label={t('pane.openExternal')}
+            title={t('pane.openExternalTitle')}
+            onClick={() => openStandaloneWindow(session.id, sessionDirectory)}
+            className="shrink-0 rounded-full border border-neutral-700 px-2 py-1 text-[11px] leading-none text-neutral-400 hover:bg-neutral-800 hover:text-emerald-300"
+          >
+            ↗
+          </button>
+        </span>
+      </div>
 
       <button
         type="button"
@@ -181,7 +207,7 @@ function SessionCard({
   );
 }
 
-export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardModeProps) {
+export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSession }: BoardModeProps) {
   const { t } = useLanguage();
   const [groups, setGroups] = useState<DirectoryGroup[]>([]);
   const [loading, setLoading] = useState(true);
@@ -191,6 +217,33 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
   const [showChildren, setShowChildren] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const favoriteIds = useFavoriteSessionIds();
+  const [activeIds, setActiveIds] = useState<string[]>([]);
+  const trackedBusyIds = useBusySessionIds();
+
+  // Live tick: server-reported running executions, polled like the
+  // sidebar so running dots / membership stay current while browsing.
+  useEffect(() => {
+    let cancelled = false;
+    async function fetchActive() {
+      try {
+        const active = await getActiveSessions(cfg);
+        if (!cancelled) setActiveIds(Object.keys(active));
+      } catch {
+        // Keep the last snapshot; the next poll retries.
+      }
+    }
+    void fetchActive();
+    const timer = setInterval(() => void fetchActive(), ACTIVE_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [cfg]);
+
+  const activeSet = useMemo(
+    () => new Set([...activeIds, ...trackedBusyIds]),
+    [activeIds, trackedBusyIds],
+  );
 
   const searchRef = useRef<HTMLInputElement>(null);
   const additionalDirectoriesKey = (additionalDirectories ?? []).join('\n');
@@ -258,9 +311,12 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
   const filteredGroups = useMemo(() => {
     const query = search.trim().toLowerCase();
     const favSet = new Set(favoriteIds);
+    const cutoff = Date.now() - RECENT_WINDOW_MS;
+    const isLive = (s: SessionInfo) =>
+      activeSet.has(s.id) || (openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff;
     return groups
       .map((group) => {
-        let sessions = group.sessions;
+        let sessions = group.sessions.filter(isLive);
         if (favOnly) sessions = sessions.filter((s) => favSet.has(s.id));
         if (query) {
           sessions = sessions.filter((session) => {
@@ -287,7 +343,7 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
         return { directory: group.directory, sessions };
       })
       .filter((group) => group.sessions.length > 0);
-  }, [groups, search, favOnly, favoriteIds]);
+  }, [groups, search, favOnly, favoriteIds, activeSet, openSessionIds]);
 
   const hasVisibleSessions = filteredGroups.length > 0;
 
@@ -354,7 +410,7 @@ export function BoardMode({ cfg, additionalDirectories, onOpenSession }: BoardMo
 
       {!loading && !error && !hasVisibleSessions && (
         <p className="text-sm text-neutral-500">
-          {favOnly ? t('board.noFavorites') : t('board.noSessions')}
+          {favOnly ? t('board.noFavorites') : t('board.noLive')}
         </p>
       )}
 
