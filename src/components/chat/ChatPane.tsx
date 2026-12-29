@@ -89,7 +89,13 @@ export function openStandaloneWindow(sessionId: string, directory: string): void
 }
 
 /** Session ids that are side-chat forks (their panes hide the Side chat button). */
-function readSecondaryIds(): string[] {
+/** Server fork naming: "<title> (fork #N)" — side-chat forks carry the
+ * main session's title plus this suffix, however they were created. */
+export function isForkTitle(title?: string | null): boolean {
+  return /\(fork #\d+\)\s*$/.test(title?.trim() ?? '');
+}
+
+export function readSecondaryIds(): string[] {
   try {
     const raw = localStorage.getItem('seven.secondaryIds.v1');
     const parsed: unknown = raw ? JSON.parse(raw) : [];
@@ -137,6 +143,18 @@ export function ChatPane({
   const [showDiff, setShowDiff] = useState(false);
   const [errorDismissed, setErrorDismissed] = useState(false);
   const [forking, setForking] = useState(false);
+  const [idCopied, setIdCopied] = useState(false);
+
+  async function copyPaneSessionId() {
+    if (!pane.sessionId) return;
+    try {
+      await navigator.clipboard.writeText(pane.sessionId);
+      setIdCopied(true);
+      window.setTimeout(() => setIdCopied(false), 1200);
+    } catch {
+      // clipboard unavailable (permissions/insecure context) — ignore
+    }
+  }
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sessionBrowserRef = useRef<SessionBrowserHandle | null>(null);
   // Latest executeTerminalCommand for the directory-bar delegation
@@ -558,6 +576,20 @@ export function ChatPane({
           <span className="min-w-0 flex-1 truncate text-xs font-medium text-neutral-200" title={title}>
             {title}
           </span>
+          {pane.sessionId && (
+            <button
+              type="button"
+              data-testid="pane-session-id"
+              onClick={() => void copyPaneSessionId()}
+              title={idCopied ? t('messages.copied') : `${pane.sessionId} — ${t('pane.copySessionId')}`}
+              aria-label={t('pane.copySessionId')}
+              className="shrink-0 max-w-44 truncate rounded border border-neutral-800 bg-neutral-900/70 px-1.5 py-0.5 font-mono text-[10px] text-neutral-500 hover:text-neutral-200"
+            >
+              {pane.sessionId.length > 14
+                ? `${pane.sessionId.slice(0, 10)}…${pane.sessionId.slice(-4)}`
+                : pane.sessionId}
+            </button>
+          )}
           <span className="shrink-0 text-[11px] text-neutral-600">
             {chat.meta?.status.type === 'retry' ? t('pane.retrying') : chat.busy ? t('pane.running') : pane.sessionId ? t('pane.idle') : t('pane.noSessionStatus')}
           </span>
@@ -701,6 +733,14 @@ export function ChatPane({
           >
             <div className="flex items-center gap-2 border-b border-neutral-800 px-3 py-1.5">
               <span className="shrink-0 text-[11px] font-medium text-neutral-300">{t('pane.secondary')}</span>
+              {secondarySessionId && (
+                <span
+                  className="max-w-32 truncate font-mono text-[10px] text-neutral-600"
+                  title={secondarySessionId}
+                >
+                  {secondarySessionId}
+                </span>
+              )}
               <span className="truncate text-[10px] text-neutral-500">{t('pane.secondaryDesc')}</span>
               <span className="flex-1" />
               <button

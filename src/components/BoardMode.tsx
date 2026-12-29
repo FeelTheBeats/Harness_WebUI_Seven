@@ -16,7 +16,7 @@ import { useLanguage } from '../lib/LanguageContext';
 import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
 import { sessionBookmarks, useFavoriteSessionIds, useSessionBookmark } from '../store/sessionBookmarks';
 import { useBusySessionIds, useSessionMeta } from '../store/sessionStore';
-import { openStandaloneWindow } from './chat/ChatPane';
+import { isForkTitle, openStandaloneWindow, readSecondaryIds } from './chat/ChatPane';
 
 export interface BoardModeProps {
   cfg: ServerConfig;
@@ -328,10 +328,13 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
     const query = search.trim().toLowerCase();
     const favSet = new Set(favoriteIds);
     const cutoff = Date.now() - RECENT_WINDOW_MS;
+    const secondaryIds = new Set(readSecondaryIds());
     const isLive = (s: SessionInfo) =>
-      activeSet.has(s.id) ||
-      (((openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff) &&
-        !(closedSessionIds?.has(s.id) ?? false));
+      !secondaryIds.has(s.id) &&
+      !isForkTitle(s.title) &&
+      (activeSet.has(s.id) ||
+        (((openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff) &&
+          !(closedSessionIds?.has(s.id) ?? false)));
     return groups
       .map((group) => {
         let sessions = scope === 'live' ? group.sessions.filter(isLive) : group.sessions;

@@ -12,7 +12,7 @@ import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
 import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
-import { openStandaloneWindow } from './chat/ChatPane';
+import { isForkTitle, openStandaloneWindow, readSecondaryIds } from './chat/ChatPane';
 import { sessionBookmarks, useSessionBookmark } from '../store/sessionBookmarks';
 import { useBusySessionIds, useSessionMeta } from '../store/sessionStore';
 
@@ -349,9 +349,15 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
       (activeSet.has(s.id) ||
         (((openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff) &&
           !(closedSessionIds?.has(s.id) ?? false)));
-    const fromHistory = sessions.filter(isLive);
+    // Side-chat forks are attached to their main session — clutter, not
+    // standalone live entries (they remain reachable in History).
+    const secondaryIds = new Set(readSecondaryIds());
+    const isSideFork = (s: SessionInfo) => secondaryIds.has(s.id) || isForkTitle(s.title);
+    const fromHistory = sessions.filter(isLive).filter((s) => !isSideFork(s));
     const known = new Set(fromHistory.map((s) => s.id));
-    const extras = Object.values(extraSessions).filter((s) => isLive(s) && !known.has(s.id));
+    const extras = Object.values(extraSessions).filter(
+      (s) => isLive(s) && !known.has(s.id) && !isSideFork(s),
+    );
     return [...fromHistory, ...extras].sort((a, b) => sessionTimestamp(b) - sessionTimestamp(a));
   }, [sessions, extraSessions, activeSet, openSessionIds, closedSessionIds]);
 

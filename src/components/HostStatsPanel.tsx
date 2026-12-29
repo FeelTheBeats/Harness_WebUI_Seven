@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 
 import { getActiveSessions, getSession, listAllSessionsFlat } from '../api/sessions';
+import { isForkTitle, readSecondaryIds } from './chat/ChatPane';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
 
@@ -114,10 +115,13 @@ export function HostStatsPanel({
         for (const result of fetched) {
           if (result.status === 'fulfilled') byId.set(result.value.id, result.value);
         }
+        // Side-chat forks run attached to their main session: count them
+        // as sub-agents, not independent main agents.
+        const secondaryIds = new Set(readSecondaryIds());
         let main = 0;
         let sub = 0;
         for (const id of activeIds) {
-          if (byId.get(id)?.parentID) sub += 1;
+          if (byId.get(id)?.parentID || secondaryIds.has(id) || isForkTitle(byId.get(id)?.title)) sub += 1;
           else main += 1;
         }
         setAgents({ main, sub });

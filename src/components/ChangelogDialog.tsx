@@ -58,6 +58,10 @@ const RELEASES: Release[] = [
         cn: '新增：任意会话可在独立浏览器窗口打开（窗格标题栏或侧栏卡片的 ↗ 按钮）',
       },
       {
+        en: 'feat: pane headers show the session ID (click to copy); Live lists hide side-chat forks and child sessions',
+        cn: '新增：窗格标题栏显示会话 ID（点击复制）；存活列表不再显示副对话分叉与子会话',
+      },
+      {
         en: 'feat: host resource board in the toolbar (CPU, DDR, disk, main/sub-agent parallelism)',
         cn: '新增：顶栏中间电脑资源看板（CPU、DDR、硬盘、主/子 Agent 并行度）',
       },
