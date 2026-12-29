@@ -1,8 +1,8 @@
-// Board mode: a passive wall of LIVE sessions (running, open in a pane,
-// or active within 24h) as cards grouped by directory. The board itself
-// has no conversation pane — opening a session is an explicit per-card
-// action (Open in the geek view, or ↗ in a standalone window), never a
-// side effect of merely switching to or browsing the board.
+// Board mode: a passive wall of session cards grouped by directory,
+// toggled between LIVE sessions (running, open in a pane, or active
+// within 24h) and full history. The board itself has no conversation
+// pane (and the sidebar is hidden) — opening a session is an explicit
+// per-card action (Open in the geek view, or ↗ standalone window).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, SessionInfo } from '@opencode/client/promise';
@@ -47,10 +47,12 @@ function sessionsFromResult(
 function SessionCard({
   session,
   directory,
+  showOpenBadge = false,
   onOpenSession,
 }: {
   session: SessionInfo;
   directory: string;
+  showOpenBadge?: boolean;
   onOpenSession: (session: SessionInfo) => void;
 }) {
   const { t, language } = useLanguage();
@@ -102,6 +104,11 @@ function SessionCard({
           {session.parentID && (
             <span className="shrink-0 rounded border border-neutral-700 px-1 text-[10px] leading-tight text-neutral-400">
               {t('browser.child')}
+            </span>
+          )}
+          {showOpenBadge && (
+            <span className="shrink-0 rounded border border-emerald-700 px-1 text-[10px] leading-tight text-emerald-300">
+              {t('sidebar.openBadge')}
             </span>
           )}
         </span>
@@ -215,6 +222,13 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSe
   const [search, setSearch] = useState('');
   const [favOnly, setFavOnly] = useState(false);
   const [showChildren, setShowChildren] = useState(false);
+  const [scope, setScope] = useState<'live' | 'history'>(() => {
+    try {
+      return localStorage.getItem('seven.board.scope.v1') === 'history' ? 'history' : 'live';
+    } catch {
+      return 'live';
+    }
+  });
   const [retryNonce, setRetryNonce] = useState(0);
   const favoriteIds = useFavoriteSessionIds();
   const [activeIds, setActiveIds] = useState<string[]>([]);
@@ -316,7 +330,7 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSe
       activeSet.has(s.id) || (openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff;
     return groups
       .map((group) => {
-        let sessions = group.sessions.filter(isLive);
+        let sessions = scope === 'live' ? group.sessions.filter(isLive) : group.sessions;
         if (favOnly) sessions = sessions.filter((s) => favSet.has(s.id));
         if (query) {
           sessions = sessions.filter((session) => {
@@ -343,7 +357,7 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSe
         return { directory: group.directory, sessions };
       })
       .filter((group) => group.sessions.length > 0);
-  }, [groups, search, favOnly, favoriteIds, activeSet, openSessionIds]);
+  }, [groups, search, favOnly, favoriteIds, activeSet, openSessionIds, scope]);
 
   const hasVisibleSessions = filteredGroups.length > 0;
 
@@ -359,6 +373,41 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSe
           aria-label={t('board.searchAria')}
           className="min-w-0 flex-1 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 shadow-sm placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
         />
+        <div
+          role="tablist"
+          aria-label={t('sidebar.title')}
+          className="flex shrink-0 gap-0.5 rounded-full border border-neutral-700/70 bg-neutral-900/70 p-0.5 shadow-inner"
+        >
+          {(
+            [
+              ['live', t('sidebar.tabLive')],
+              ['history', t('sidebar.tabHistory')],
+            ] as Array<['live' | 'history', string]>
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={scope === value}
+              data-testid={`board-scope-${value}`}
+              onClick={() => {
+                setScope(value);
+                try {
+                  localStorage.setItem('seven.board.scope.v1', value);
+                } catch {
+                  // storage unavailable — scope stays in-memory only
+                }
+              }}
+              className={
+                scope === value
+                  ? 'rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold text-neutral-900 shadow'
+                  : 'rounded-full px-3 py-1 text-xs font-medium text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100'
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           data-testid="board-fav-filter"
@@ -410,7 +459,7 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSe
 
       {!loading && !error && !hasVisibleSessions && (
         <p className="text-sm text-neutral-500">
-          {favOnly ? t('board.noFavorites') : t('board.noLive')}
+          {favOnly ? t('board.noFavorites') : scope === 'live' ? t('board.noLive') : t('board.noSessions')}
         </p>
       )}
 
@@ -438,6 +487,7 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, onOpenSe
                   key={session.id}
                   session={session}
                   directory={group.directory}
+                  showOpenBadge={scope === 'history' && (openSessionIds?.has(session.id) ?? false)}
                   onOpenSession={onOpenSession}
                 />
               ))}

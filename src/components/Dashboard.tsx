@@ -550,8 +550,9 @@ export function Dashboard({ cfg }: DashboardProps) {
       )}
 
       <div className="relative flex min-h-0 flex-1 items-stretch gap-3">
-        {sidebarOpen ? (
-          <SessionSidebar
+        {mode === 'geek' &&
+          (sidebarOpen ? (
+            <SessionSidebar
             ref={sidebarRef}
             cfg={cfg}
             additionalDirectories={leaves.map((leaf) => leaf.directory)}
@@ -573,7 +574,7 @@ export function Dashboard({ cfg }: DashboardProps) {
             <span aria-hidden="true">›</span>
             <span className="text-[11px] tracking-widest [writing-mode:vertical-rl]">{t('sidebar.expand')}</span>
           </button>
-        )}
+          ))}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {mode === 'board' ? (
             <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950/50 p-4 shadow-2xl backdrop-blur">
