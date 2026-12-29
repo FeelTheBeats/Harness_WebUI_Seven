@@ -704,7 +704,9 @@ export function ChatPane({
           directory={pane.directory}
           onOpen={(id) => onSessionChange(pane.id, id)}
           onCd={(dir) => onDirectoryChange(pane.id, dir)}
-          onStartNew={() => textareaRef.current?.focus()}
+          onStartNew={() => {
+            void chat.createSessionHere().then(() => textareaRef.current?.focus());
+          }}
           onFocusDirectory={focusDirectory}
         />
       )}
