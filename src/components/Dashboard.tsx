@@ -23,6 +23,7 @@ import { useTerminalLines } from '../store/terminalStore';
 import type { OpenCodeEvent, SessionInfo } from '@opencode/client/promise';
 
 import { BoardMode } from './BoardMode';
+import { HostStatsPanel } from './HostStatsPanel';
 import { SessionSidebar, type SessionSidebarHandle } from './SessionSidebar';
 import { ChatPane, type PaneActions } from './chat/ChatPane';
 import { DirectoryField } from './chat/DirectoryField';
@@ -463,6 +464,11 @@ export function Dashboard({ cfg }: DashboardProps) {
         {mode === 'geek' && leaves.length >= MAX_PANES && (
           <span className="text-[11px] text-amber-400/80">{t('pane.maxPanes')}</span>
         )}
+        <span className="flex-1" />
+        <HostStatsPanel
+          cfg={cfg}
+          directoriesKey={[...new Set([...leaves.map((leaf) => leaf.directory), ...recentDirectories].filter(Boolean))].join('\n')}
+        />
         <span className="flex-1" />
         {mode === 'geek' && (
           <>

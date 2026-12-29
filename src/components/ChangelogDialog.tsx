@@ -38,8 +38,8 @@ const RELEASES: Release[] = [
         cn: '新增：更新日志提供中英文双语版本，随界面语言切换',
       },
       {
-        en: 'feat: host resource board at the sidebar bottom (CPU, DDR, disk, main/sub-agent parallelism)',
-        cn: '新增：侧栏底部电脑资源看板（CPU、DDR、硬盘、主/子 Agent 并行度）',
+        en: 'feat: host resource board in the toolbar (CPU, DDR, disk, main/sub-agent parallelism)',
+        cn: '新增：顶栏中间电脑资源看板（CPU、DDR、硬盘、主/子 Agent 并行度）',
       },
       {
         en: 'style: sidebar cards show full info across lines; Open badge removed from the Live tab',
