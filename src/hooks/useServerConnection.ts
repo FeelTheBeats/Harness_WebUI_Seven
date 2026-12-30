@@ -14,6 +14,8 @@ import {
   saveServerConfig,
   type ServerConfig,
 } from '../lib/connection';
+import { setHomeDirectory } from '../lib/cdPath';
+import { paneLayoutStore } from '../store/paneLayoutStore';
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
@@ -23,13 +25,18 @@ export type AutofillNote = 'autofilled' | 'unavailable' | null;
 // Module-level dedupe: StrictMode double-mount must share one request.
 // Only successes stay cached — a failed fetch (e.g. dev server restarted
 // without the endpoint yet) must be retryable on the next effect run.
-let devAuthPromise: Promise<Partial<ServerConfig> | null> | null = null;
-function fetchDevServiceAuth(): Promise<Partial<ServerConfig> | null> {
+type DevDiscovered = Partial<ServerConfig> & { home?: string };
+let devAuthPromise: Promise<DevDiscovered | null> | null = null;
+function fetchDevServiceAuth(): Promise<DevDiscovered | null> {
   devAuthPromise ??= (async () => {
     try {
       const response = await fetch('/__seven__/service-auth');
       if (!response.ok) return null;
-      const discovered = (await response.json()) as Partial<ServerConfig>;
+      const discovered = (await response.json()) as DevDiscovered;
+      if (discovered.home) {
+        setHomeDirectory(discovered.home);
+        paneLayoutStore.adoptDefaultDirectory(discovered.home);
+      }
       return discovered.password ? discovered : null;
     } catch {
       return null; // Dev endpoint unavailable (e.g. preview) — manual entry remains.
@@ -110,6 +117,10 @@ export function useServerConnection(): ServerConnection {
     };
 
     const loaded = loadServerConfig();
+    if (import.meta.env.DEV) {
+      // Also fetch the local home directory when credentials were persisted.
+      void fetchDevServiceAuth();
+    }
     if (loaded.password) {
       tryAutoConnect(loaded);
       return;

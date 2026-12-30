@@ -1,8 +1,7 @@
 // Shortcuts reference modal: opened from the header button beside the
 // changelog. Bilingual — follows the dashboard language switch, same as
 // the Changelog dialog.
-import { useEffect } from 'react';
-
+import { useModalFocus } from '../hooks/useModalFocus';
 import { useLanguage } from '../lib/LanguageContext';
 import type { Language } from '../lib/i18n';
 
@@ -79,14 +78,7 @@ function Kbd({ children }: { children: string }) {
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const { t, language } = useLanguage();
   const lang: Language = language;
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose();
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  const dialogRef = useModalFocus(onClose);
 
   return (
     <div
@@ -97,6 +89,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('app.shortcuts')}

@@ -8,11 +8,30 @@ import type { SessionInfo } from '@opencode/client/promise';
 
 import { describeError, type DisplayError } from '../api/errors';
 import { getActiveSessions, getSession, listAllSessionsFlat } from '../api/sessions';
+import {
+  claudeAgentToSessionInfo,
+  claudeStatusInfo,
+  isClaudeAgentRunning,
+  type UnifiedSessionInfo,
+} from '../lib/claudeAdapter';
 import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
+import { useIsSessionUnread } from '../lib/readState';
+import { subscribeResync } from '../lib/resync';
 import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
+import { isClaudeSessionId, shortSessionRef } from '../lib/sessionRef';
+import { useLongPress } from '../hooks/useLongPress';
+import {
+  ALL_AGENTS,
+  agentFilterLabel,
+  collectAgentKeys,
+  matchesAgentFilter,
+  readStoredAgentFilter,
+  storeAgentFilter,
+} from '../lib/sessionFilter';
 import { isForkTitle, openStandaloneWindow, readSecondaryIds } from './chat/ChatPane';
+import { useClaudeSnapshot } from '../store/claudeStore';
 import { sessionBookmarks, useSessionBookmark } from '../store/sessionBookmarks';
 import { useBusySessionIds, useSessionMeta } from '../store/sessionStore';
 
@@ -29,6 +48,7 @@ export interface SessionSidebarProps {
   /** Session bound in the focused pane — the base for Alt+↑/↓ cycling. */
   currentSessionId?: string | null;
   onOpenSession: (session: SessionInfo) => void;
+  onCloseSession: (session: SessionInfo) => void;
   onCollapse?: () => void;
 }
 
@@ -49,33 +69,42 @@ function SidebarCard({
   isOpen,
   highlighted = false,
   onOpen,
+  onClose,
 }: {
   session: SessionInfo;
   isRunning: boolean;
   isOpen: boolean;
   highlighted?: boolean;
   onOpen: (session: SessionInfo) => void;
+  onClose: (session: SessionInfo) => void;
 }) {
   const { t, language } = useLanguage();
   const meta = useSessionMeta(session.id);
   const bookmark = useSessionBookmark(session.id);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const { longPressProps } = useLongPress(() => onClose(session));
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (highlighted) rootRef.current?.scrollIntoView({ block: 'nearest' });
   }, [highlighted]);
-  const title = session.title?.trim() ? session.title : String(session.id).slice(0, 18);
+  const title = session.title?.trim() ? session.title : shortSessionRef(String(session.id));
   const directory = session.location?.directory ?? '';
   const updated = sessionTimestamp(session) || undefined;
+  const isClaude = isClaudeSessionId(session.id);
+  const claudeInfo = isClaude ? claudeStatusInfo((session as UnifiedSessionInfo).claude) : null;
   const agentModel = [session.agent, session.model?.id].filter(Boolean).join(' · ');
-  const dotClass = isRunning
-    ? 'bg-emerald-400 animate-pulse'
-    : meta?.status.type === 'busy' || meta?.status.type === 'retry'
-      ? 'bg-amber-400 animate-pulse'
-      : 'bg-neutral-600';
-  const status =
-    isRunning || meta?.status.type === 'busy'
+  const unread = useIsSessionUnread(session.id);
+  const dotClass = isClaude && claudeInfo
+    ? claudeInfo.dotClass
+    : isRunning
+      ? 'bg-emerald-400 animate-pulse'
+      : meta?.status.type === 'busy' || meta?.status.type === 'retry'
+        ? 'bg-amber-400 animate-pulse'
+        : 'bg-neutral-600';
+  const status = isClaude && claudeInfo
+    ? { label: t(claudeInfo.labelKey), className: claudeInfo.running ? 'text-emerald-400' : 'text-neutral-500' }
+    : isRunning || meta?.status.type === 'busy'
       ? { label: t('sidebar.statusRunning'), className: 'text-emerald-400' }
       : meta?.status.type === 'retry'
         ? { label: t('sidebar.statusRetry'), className: 'text-amber-400' }
@@ -104,13 +133,31 @@ function SidebarCard({
     >
       <button
         type="button"
+        {...longPressProps}
         onClick={() => onOpen(session)}
-        className="block w-full px-2.5 py-2 pr-9 text-left"
+        className="block w-full px-2.5 py-2 pr-20 text-left"
       >
         <span className="flex items-start gap-1.5">
           <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
           <span className="min-w-0 flex-1 text-xs font-medium leading-snug text-neutral-100 line-clamp-2" title={title}>
             {title}
+          </span>
+          {unread && (
+            <span
+              data-testid="sidebar-unread"
+              className="shrink-0 rounded-full bg-emerald-500 px-1.5 text-[9px] font-semibold leading-4 text-neutral-950"
+            >
+              {t('sidebar.unread')}
+            </span>
+          )}
+          <span
+            className={`shrink-0 rounded border px-1 text-[9px] leading-tight ${
+              isClaude
+                ? 'border-orange-800 text-orange-300'
+                : 'border-neutral-700 text-neutral-500'
+            }`}
+          >
+            {isClaude ? t('session.badgeClaude') : t('session.badgeOpenCode')}
           </span>
           {isOpen && (
             <span className="shrink-0 rounded border border-emerald-700 px-1 text-[10px] leading-tight text-emerald-300">
@@ -139,29 +186,38 @@ function SidebarCard({
       </button>
 
       {!editing && (
-        <button
-          type="button"
-          data-testid="sidebar-open-external"
-          aria-label={t('pane.openExternal')}
-          title={t('pane.openExternalTitle')}
-          onClick={() => openStandaloneWindow(session.id, directory)}
-          className="absolute right-8 bottom-2 rounded px-1 text-xs leading-none text-neutral-500 hover:text-emerald-300"
-        >
-          ↗
-        </button>
-      )}
-
-      {!editing && (
-        <button
-          type="button"
-          data-testid="sidebar-note-btn"
-          aria-label={t('browser.editNote')}
-          title={t('browser.editNote')}
-          onClick={startEditNote}
-          className="absolute right-2 bottom-2 rounded px-1 text-xs leading-none text-neutral-500 hover:text-amber-300"
-        >
-          ✎
-        </button>
+        <div className="absolute bottom-2 right-2 flex items-center gap-0.5">
+          <button
+            type="button"
+            data-testid="sidebar-open-external"
+            aria-label={t('pane.openExternal')}
+            title={t('pane.openExternalTitle')}
+            onClick={() => openStandaloneWindow(session.id, directory)}
+            className="rounded px-1 text-xs leading-none text-neutral-500 hover:text-emerald-300"
+          >
+            ↗
+          </button>
+          <button
+            type="button"
+            data-testid="sidebar-close-session"
+            aria-label={t('board.closeSession')}
+            title={t('board.closeSessionHint')}
+            onClick={() => onClose(session)}
+            className="rounded px-1 text-xs leading-none text-neutral-500 hover:text-red-300"
+          >
+            ✕
+          </button>
+          <button
+            type="button"
+            data-testid="sidebar-note-btn"
+            aria-label={t('browser.editNote')}
+            title={t('browser.editNote')}
+            onClick={startEditNote}
+            className="rounded px-1 text-xs leading-none text-neutral-500 hover:text-amber-300"
+          >
+            ✎
+          </button>
+        </div>
       )}
 
       {editing && (
@@ -171,6 +227,8 @@ function SidebarCard({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
+              const native = e.nativeEvent;
+              if (native.isComposing || e.keyCode === 229 || native.keyCode === 229) return;
               if (e.key === 'Enter') saveNote();
               else if (e.key === 'Escape') setEditing(false);
             }}
@@ -209,6 +267,7 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
     closedSessionIds,
     currentSessionId,
     onOpenSession,
+    onCloseSession,
     onCollapse,
   }: SessionSidebarProps,
   ref,
@@ -224,11 +283,23 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
     }
   });
   const [query, setQuery] = useState('');
+  const [agentFilter, setAgentFilter] = useState(() => readStoredAgentFilter());
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [extraSessions, setExtraSessions] = useState<Record<string, SessionInfo>>({});
   const [activeIds, setActiveIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<DisplayError | null>(null);
+  const claudeSnap = useClaudeSnapshot();
+  const claudeSessions = useMemo(
+    () => claudeSnap.all.map(claudeAgentToSessionInfo),
+    [claudeSnap],
+  );
+  const combinedSessions = useMemo(() => {
+    const known = new Set(sessions.map((s) => s.id));
+    return [...sessions, ...claudeSessions.filter((s) => !known.has(s.id))].sort(
+      (a, b) => sessionTimestamp(b) - sessionTimestamp(a),
+    );
+  }, [sessions, claudeSessions]);
 
   const directoriesKey = useMemo(
     () => [...new Set([...additionalDirectories, ...projectDirectories].filter(Boolean))].join('\n'),
@@ -258,10 +329,19 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
     void loadHistory();
   }, [loadHistory]);
 
+  useEffect(
+    () =>
+      subscribeResync(() => {
+        void loadHistory();
+      }),
+    [loadHistory],
+  );
+
   // Resolve a session not in the aggregated history list (newly created
   // in a pane, or running from a directory outside the list) by id.
   const ensureExtraSession = useCallback(
     async (id: string) => {
+      if (isClaudeSessionId(id)) return;
       if (extraTriedRef.current.has(id)) return;
       if (sessionsRef.current.some((s) => s.id === id)) return;
       extraTriedRef.current.add(id);
@@ -336,7 +416,18 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
     [query],
   );
 
-  const historyList = useMemo(() => sessions.filter(matchesQuery), [sessions, matchesQuery]);
+  const agentOptions = useMemo(
+    () => collectAgentKeys([...combinedSessions, ...Object.values(extraSessions)]),
+    [combinedSessions, extraSessions],
+  );
+
+  const historyList = useMemo(
+    () =>
+      combinedSessions.filter(
+        (session) => matchesAgentFilter(session, agentFilter) && matchesQuery(session),
+      ),
+    [combinedSessions, matchesQuery, agentFilter],
+  );
 
   // Live membership: running now, open in a pane (kept while open, even
   // when idle), or launched/active within the recent window.
@@ -346,22 +437,30 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
     const cutoff = Date.now() - RECENT_WINDOW_MS;
     const isLive = (s: SessionInfo) =>
       !s.parentID &&
-      (activeSet.has(s.id) ||
-        (((openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff) &&
-          !(closedSessionIds?.has(s.id) ?? false)));
+      (isClaudeSessionId(s.id) && isClaudeAgentRunning((s as UnifiedSessionInfo).claude)
+        ? true
+        : activeSet.has(s.id) ||
+          (((openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff) &&
+            !(closedSessionIds?.has(s.id) ?? false)));
     // Side-chat forks are attached to their main session — clutter, not
     // standalone live entries (they remain reachable in History).
     const secondaryIds = new Set(readSecondaryIds());
     const isSideFork = (s: SessionInfo) => secondaryIds.has(s.id) || isForkTitle(s.title);
-    const fromHistory = sessions.filter(isLive).filter((s) => !isSideFork(s));
+    const fromHistory = combinedSessions.filter(isLive).filter((s) => !isSideFork(s));
     const known = new Set(fromHistory.map((s) => s.id));
     const extras = Object.values(extraSessions).filter(
       (s) => isLive(s) && !known.has(s.id) && !isSideFork(s),
     );
     return [...fromHistory, ...extras].sort((a, b) => sessionTimestamp(b) - sessionTimestamp(a));
-  }, [sessions, extraSessions, activeSet, openSessionIds, closedSessionIds]);
+  }, [combinedSessions, extraSessions, activeSet, openSessionIds, closedSessionIds]);
 
-  const liveList = useMemo(() => liveAll.filter(matchesQuery), [liveAll, matchesQuery]);
+  const liveList = useMemo(
+    () =>
+      liveAll.filter(
+        (session) => matchesAgentFilter(session, agentFilter) && matchesQuery(session),
+      ),
+    [liveAll, matchesQuery, agentFilter],
+  );
 
   // Alt+↑/↓ quick cycling through the Live list, based on the session
   // currently bound in the focused pane (falls back to the last cycled
@@ -485,6 +584,25 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
           data-testid="sidebar-search"
           className="w-full min-w-0 rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-1.5 text-xs text-neutral-100 shadow-inner placeholder:text-neutral-500 focus:border-emerald-600 focus:outline-none"
         />
+        <select
+          data-testid="sidebar-agent-filter"
+          aria-label={t('board.agentFilter')}
+          title={t('board.agentFilter')}
+          value={agentFilter}
+          onChange={(e) => {
+            const next = e.target.value;
+            setAgentFilter(next);
+            storeAgentFilter(next);
+          }}
+          className="mt-1.5 w-full rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-xs text-neutral-200 focus:border-emerald-600 focus:outline-none"
+        >
+          <option value={ALL_AGENTS}>{t('board.allAgents')}</option>
+          {agentOptions.map((key) => (
+            <option key={key} value={key}>
+              {agentFilterLabel(key)}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="px-3 pt-2">
@@ -500,9 +618,17 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
 
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-2">
         {error && (
-          <p className="text-xs text-red-400" role="alert">
-            {error.title}
-          </p>
+          <div role="alert" className="rounded border border-red-900 bg-red-950/30 p-2 text-xs text-red-300">
+            <p>{error.title}</p>
+            {error.hint && <p className="mt-0.5 text-[11px] text-red-400/80">{error.hint}</p>}
+            <button
+              type="button"
+              onClick={() => void loadHistory()}
+              className="mt-1.5 rounded border border-neutral-700 px-2 py-0.5 text-[11px] text-neutral-300 hover:bg-neutral-900"
+            >
+              {t('common.retry')}
+            </button>
+          </div>
         )}
         {loading && sessions.length === 0 ? (
           <p className="text-xs text-neutral-500">{t('browser.loadingSessions')}</p>
@@ -525,6 +651,7 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
                 }
                 onOpenSession(s);
               }}
+              onClose={onCloseSession}
             />
           ))
         )}

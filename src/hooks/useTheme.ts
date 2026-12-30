@@ -3,11 +3,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { onStorageKey } from '../lib/storageSync';
 import {
   applyTheme,
   hasStoredThemePreference,
   resolveInitialTheme,
   saveThemePreference,
+  THEME_STORAGE_KEY,
   type ThemeMode,
 } from '../lib/theme';
 
@@ -17,6 +19,21 @@ export function useTheme() {
   useEffect(() => {
     applyTheme(mode);
   }, [mode]);
+
+  // Sync theme changes made in other windows.
+  useEffect(() => {
+    return onStorageKey(THEME_STORAGE_KEY, (_key, newValue) => {
+      if (newValue === 'light' || newValue === 'dark') {
+        setMode(newValue);
+      } else if (newValue === null) {
+        const media =
+          typeof window !== 'undefined' && window.matchMedia
+            ? window.matchMedia('(prefers-color-scheme: light)')
+            : null;
+        setMode(media?.matches ? 'light' : 'dark');
+      }
+    });
+  }, []);
 
   // Follow OS light/dark changes until the user makes an explicit choice.
   useEffect(() => {

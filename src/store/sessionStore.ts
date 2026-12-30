@@ -14,6 +14,19 @@ export type SessionRunStatus =
   | { type: 'retry'; message: string }
   | { type: 'unknown' };
 
+export type SessionPhaseKind =
+  | 'waiting'
+  | 'thinking'
+  | 'tool'
+  | 'generating'
+  | 'permission'
+  | 'retry';
+
+export interface SessionPhase {
+  kind: SessionPhaseKind;
+  tool?: string;
+}
+
 export interface SessionMeta {
   sessionID: string;
   title?: string;
@@ -22,6 +35,8 @@ export interface SessionMeta {
   directory?: string;
   parentID?: string;
   status: SessionRunStatus;
+  phase?: SessionPhase | null;
+  busySince?: number;
   deleted: boolean;
 }
 
@@ -95,7 +110,23 @@ class SessionStore {
   setStatus(sessionID: string, status: SessionRunStatus): void {
     const prev = this.ensure(sessionID);
     if (prev.status.type === status.type && prev.status.type !== 'retry') return;
-    this.replace(sessionID, { ...prev, status });
+    const running = status.type === 'busy' || status.type === 'retry';
+    const wasRunning = prev.status.type === 'busy' || prev.status.type === 'retry';
+    this.replace(sessionID, {
+      ...prev,
+      status,
+      busySince: running ? (wasRunning && prev.busySince ? prev.busySince : Date.now()) : undefined,
+      phase: running ? (prev.phase ?? { kind: status.type === 'retry' ? 'retry' : 'waiting' }) : null,
+    });
+  }
+
+  setPhase(sessionID: string, phase: SessionPhase | null): void {
+    const prev = this.ensure(sessionID);
+    const same =
+      (prev.phase?.kind ?? null) === (phase?.kind ?? null) &&
+      (prev.phase?.tool ?? null) === (phase?.tool ?? null);
+    if (same) return;
+    this.replace(sessionID, { ...prev, phase });
   }
 
   markDeleted(sessionID: string): void {

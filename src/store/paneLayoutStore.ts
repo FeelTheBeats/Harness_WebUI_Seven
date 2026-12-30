@@ -4,6 +4,8 @@
 
 import { useSyncExternalStore } from 'react';
 
+import { onStorageKey } from '../lib/storageSync';
+
 export interface PaneLeaf {
   type: 'leaf';
   id: string;
@@ -25,10 +27,14 @@ export type PaneNode = PaneLeaf | PaneSplit;
 /** Hard cap on simultaneous panes (3 columns × 2 rows at most). */
 export const MAX_PANES = 6;
 
-const DEFAULT_DIRECTORY = '/root/Lab';
-// Panes persisted under the old default sit at '/root' unbound; migrate
-// only those untouched leaves (bound sessions keep their directory).
-const LEGACY_DEFAULT_DIRECTORY = '/root';
+// Always a readable directory: fresh panes are upgraded to the local user's
+// home (dev) or first project once known, but must never point at a host-
+// specific nonexistent path on first launch.
+const DEFAULT_DIRECTORY = '/';
+// Panes persisted under old host-specific defaults sit at '/root' or
+// '/root/Lab' unbound; migrate only those untouched leaves (bound sessions
+// keep their directory).
+const LEGACY_DEFAULT_DIRECTORIES = new Set(['/root', '/root/Lab']);
 const STORAGE_KEY = 'seven.panes.v1';
 const MIN_RATIO = 0.15;
 const MAX_RATIO = 0.85;
@@ -391,7 +397,7 @@ function getStorage(): Storage | null {
 
 function migrateLegacyDefaultDirectory(node: PaneNode): PaneNode {
   if (node.type === 'leaf') {
-    return node.directory === LEGACY_DEFAULT_DIRECTORY && node.sessionId === null
+    return LEGACY_DEFAULT_DIRECTORIES.has(node.directory) && node.sessionId === null
       ? { ...node, directory: DEFAULT_DIRECTORY }
       : node;
   }
@@ -433,11 +439,24 @@ function getServerSnapshot(): PaneNode {
 export class PaneLayoutStore {
   private tree: PaneNode;
   private listeners = new Set<() => void>();
+  private defaultAdoptable = false;
 
   constructor(initialTree?: PaneNode) {
+    const persisted = initialTree === undefined ? loadPersistedTree() : null;
+    this.defaultAdoptable = initialTree === undefined && persisted === null;
     this.tree = pruneToMaxPanes(
-      initialTree ?? loadPersistedTree() ?? createDefaultTree(DEFAULT_DIRECTORY),
+      initialTree ?? persisted ?? createDefaultTree(DEFAULT_DIRECTORY),
     );
+  }
+
+  /** Upgrade a brand-new unbound default pane to a real directory. */
+  adoptDefaultDirectory(directory: string): void {
+    if (!this.defaultAdoptable) return;
+    if (!directory || !directory.startsWith('/')) return;
+    if (this.tree.type !== 'leaf' || this.tree.sessionId) return;
+    if (this.tree.directory !== DEFAULT_DIRECTORY) return;
+    this.defaultAdoptable = false;
+    this.setTree({ ...this.tree, directory }, true);
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -449,11 +468,25 @@ export class PaneLayoutStore {
 
   getSnapshot = (): PaneNode => this.tree;
 
-  private setTree(next: PaneNode): void {
+  private syncing = false;
+
+  private setTree(next: PaneNode, persist = true): void {
     if (next === this.tree) return;
     this.tree = next;
-    persistTree(next);
+    if (persist && !this.syncing) persistTree(next);
     for (const listener of [...this.listeners]) listener();
+  }
+
+  /** Re-load tree written by another window without re-persisting. */
+  syncFromStorage(): void {
+    const loaded = loadPersistedTree();
+    if (!loaded) return;
+    this.syncing = true;
+    try {
+      this.setTree(pruneToMaxPanes(loaded), false);
+    } finally {
+      this.syncing = false;
+    }
   }
 
   /** Replace the whole tree (used by the hook actions and layout restore). */
@@ -518,6 +551,10 @@ export class PaneLayoutStore {
 }
 
 export const paneLayoutStore = new PaneLayoutStore();
+
+onStorageKey(STORAGE_KEY, () => {
+  paneLayoutStore.syncFromStorage();
+});
 
 // --- Hook -------------------------------------------------------------------
 

@@ -274,6 +274,10 @@ export async function listAllSessionsFlat(
       }),
     ),
   );
+  if (uniqueDirs.length > 0 && results.every((result) => result.status === 'rejected')) {
+    const first = results[0] as PromiseRejectedResult;
+    throw first.reason;
+  }
   const byId = new Map<string, SessionInfo>();
   for (const result of results) {
     if (result.status !== 'fulfilled') continue;

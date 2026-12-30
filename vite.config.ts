@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { statfsSync } from 'node:fs'
-import { cpus, freemem, loadavg, totalmem, uptime } from 'node:os'
+import { readFileSync, statfsSync } from 'node:fs'
+import { cpus, freemem, homedir, loadavg, totalmem, uptime } from 'node:os'
 
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -20,6 +20,7 @@ interface DiscoveredService {
   baseUrl: string
   username: string
   password: string
+  home: string
 }
 
 function discoverService(): DiscoveredService {
@@ -41,7 +42,12 @@ function discoverService(): DiscoveredService {
       // Leave empty; manual entry remains available.
     }
   }
-  return { baseUrl, username: process.env.OPENCODE_USERNAME ?? 'opencode', password }
+  return {
+    baseUrl,
+    username: process.env.OPENCODE_USERNAME ?? 'opencode',
+    password,
+    home: process.env.SEVEN_HOME_DIR ?? homedir(),
+  }
 }
 
 /**
@@ -82,6 +88,37 @@ function devServiceAuthPlugin(): Plugin {
         res.statusCode = 200
         res.setHeader('Content-Type', 'application/json')
         res.end(JSON.stringify(discovered))
+      })
+      // Dev-only endpoint: GET /__seven__/claude-auth — auto-fill the Claude
+      // Code board API URL + token from the local agents-board-seven repo.
+      server.middlewares.use('/__seven__/claude-auth', (req, res) => {
+        if (!isAllowedDevRequest(req)) {
+          reject(res)
+          return
+        }
+        const baseUrl = process.env.AGENTS_BOARD_URL ?? 'http://127.0.0.1:8787'
+        let token = process.env.AGENTS_BOARD_TOKEN ?? ''
+        if (!token) {
+          const home = process.env.HOME ?? ''
+          const candidates = [
+            process.env.AGENTS_BOARD_TOKEN_FILE,
+            `${home}/user/gaojunyu/gitlab_seven/agents-board-seven/.data/board_token.txt`,
+          ].filter((candidate): candidate is string => Boolean(candidate))
+          for (const candidate of candidates) {
+            try {
+              const value = readFileSync(candidate, 'utf8').trim()
+              if (value) {
+                token = value
+                break
+              }
+            } catch {
+              // try the next candidate
+            }
+          }
+        }
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ baseUrl, token }))
       })
       // Dev-only endpoint: GET /__seven__/host-stats — local machine
       // resources for the sidebar board (CPU load, DDR, root disk).

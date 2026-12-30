@@ -8,9 +8,13 @@ import type { AgentInfo, ModelInfo } from '@opencode/client/promise';
 
 import { getClient } from '../api/client';
 import { createSession } from '../api/sessions';
+import { spawnClaudeAgent } from '../api/claudeBoard';
 import { listAgents, listModels } from '../api/server';
 import { locationParam } from '../api/location';
 import { describeError } from '../api/errors';
+import { useModalFocus } from '../hooks/useModalFocus';
+import { isClaudeConfigured, useClaudeConfig } from '../lib/claudeConfig';
+import { makeClaudeSessionId } from '../lib/sessionRef';
 import { useLanguage } from '../lib/LanguageContext';
 
 interface NewSessionDialogProps {
@@ -28,6 +32,11 @@ function modelRefFromKey(key: string): { id: string; providerID: string } | null
 
 export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSessionDialogProps) {
   const { t } = useLanguage();
+  const claudeCfg = useClaudeConfig();
+  const [backend, setBackend] = useState<'opencode' | 'claude'>('opencode');
+  const [claudeModel, setClaudeModel] = useState('');
+  const [permissionMode, setPermissionMode] = useState('auto');
+  const [initialPrompt, setInitialPrompt] = useState('');
   const [title, setTitle] = useState('');
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -39,6 +48,7 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
   // Catalogs for the target directory (cold locations retry, like the
   // pane hook), defaulting to server defaults then build/first.
   useEffect(() => {
+    if (backend !== 'opencode') return;
     let cancelled = false;
     (async () => {
       for (let attempt = 0; attempt < 4 && !cancelled; attempt++) {
@@ -92,21 +102,38 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
     return () => {
       cancelled = true;
     };
-  }, [cfg, directory]);
+  }, [backend, cfg, directory]);
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !creating) onClose();
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [creating, onClose]);
+  const dialogRef = useModalFocus<HTMLFormElement>(() => {
+    if (!creating) onClose();
+  });
 
   async function createFromDialog() {
     if (creating) return;
     setCreating(true);
     setError(null);
     try {
+      if (backend === 'claude') {
+        if (!isClaudeConfigured(claudeCfg)) {
+          setError(t('claude.notConfigured'));
+          setCreating(false);
+          return;
+        }
+        try {
+          const spawned = await spawnClaudeAgent(claudeCfg, {
+            name: title.trim() || undefined,
+            cwd: directory,
+            model: claudeModel.trim() || undefined,
+            permissionMode,
+            prompt: initialPrompt.trim() || undefined,
+          });
+          onCreated(makeClaudeSessionId(spawned.key));
+        } catch (err) {
+          setError(describeError(err).title);
+          setCreating(false);
+        }
+        return;
+      }
       const created = await createSession(cfg, directory, {
         title: title.trim() || undefined,
         agent: agentValue || undefined,
@@ -118,6 +145,11 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
       setCreating(false);
     }
   }
+
+  const segmentedButton = (active: boolean) =>
+    active
+      ? 'rounded-full bg-neutral-100 px-3 py-1 text-[11px] font-semibold text-neutral-900 shadow'
+      : 'rounded-full px-3 py-1 text-[11px] font-medium text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100';
 
   const selectClass =
     'w-full rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-2 text-sm text-neutral-200 focus:border-emerald-600 focus:outline-none';
@@ -147,6 +179,7 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
       }}
     >
       <form
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('newsession.title')}
@@ -173,6 +206,29 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
 
         <div className="space-y-3 px-4 py-3">
           <div>
+            <span className={labelClass}>{t('newsession.backend')}</span>
+            <div className="flex rounded-full border border-neutral-700/70 bg-neutral-900/70 p-0.5 shadow-inner">
+              <button
+                type="button"
+                data-testid="new-session-backend-opencode"
+                aria-pressed={backend === 'opencode'}
+                onClick={() => setBackend('opencode')}
+                className={`flex-1 ${segmentedButton(backend === 'opencode')}`}
+              >
+                {t('backend.opencode')}
+              </button>
+              <button
+                type="button"
+                data-testid="new-session-backend-claude"
+                aria-pressed={backend === 'claude'}
+                onClick={() => setBackend('claude')}
+                className={`flex-1 ${segmentedButton(backend === 'claude')}`}
+              >
+                {t('backend.claude')}
+              </button>
+            </div>
+          </div>
+          <div>
             <span className={labelClass}>{t('newsession.directory')}</span>
             <p className="truncate rounded-lg border border-neutral-800 bg-neutral-900/60 px-2.5 py-2 font-mono text-xs text-neutral-300" title={directory}>
               {directory}
@@ -191,6 +247,8 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
               onKeyDown={(e) => {
                 // Explicit Enter-to-create (form implicit submission is
                 // not relied upon).
+                const native = e.nativeEvent;
+                if (native.isComposing || e.keyCode === 229 || native.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   void createFromDialog();
@@ -200,52 +258,107 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
               className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-emerald-600 focus:outline-none"
             />
           </div>
-          <div>
-            <label className={labelClass} htmlFor="new-session-agent">
-              {t('composer.agent')}
-            </label>
-            <select
-              id="new-session-agent"
-              data-testid="new-session-agent"
-              value={agentValue}
-              onChange={(e) => setAgentValue(e.target.value)}
-              className={selectClass}
-            >
-              {agents.length === 0 && <option value="">{t('composer.agentPlaceholder')}</option>}
-              {primaryAgents.length > 0 && (
-                <optgroup label={t('composer.primaryGroup')}>{primaryAgents.map(agentOpt)}</optgroup>
+          {backend === 'opencode' ? (
+            <>
+              <div>
+                <label className={labelClass} htmlFor="new-session-agent">
+                  {t('composer.agent')}
+                </label>
+                <select
+                  id="new-session-agent"
+                  data-testid="new-session-agent"
+                  value={agentValue}
+                  onChange={(e) => setAgentValue(e.target.value)}
+                  className={selectClass}
+                >
+                  {agents.length === 0 && <option value="">{t('composer.agentPlaceholder')}</option>}
+                  {primaryAgents.length > 0 && (
+                    <optgroup label={t('composer.primaryGroup')}>{primaryAgents.map(agentOpt)}</optgroup>
+                  )}
+                  {subAgents.length > 0 && (
+                    <optgroup label={t('composer.subagentGroup')}>{subAgents.map(agentOpt)}</optgroup>
+                  )}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="new-session-model">
+                  {t('composer.model')}
+                </label>
+                <select
+                  id="new-session-model"
+                  data-testid="new-session-model"
+                  value={modelValue}
+                  onChange={(e) => setModelValue(e.target.value)}
+                  className={selectClass}
+                >
+                  {models.length === 0 && <option value="">{t('composer.modelPlaceholder')}</option>}
+                  {[...modelsByProvider.entries()].map(([providerID, list]) => (
+                    <optgroup key={providerID} label={providerID}>
+                      {list.map((model) => {
+                        const key = `${model.providerID}/${model.modelID}`;
+                        return (
+                          <option key={key} value={key}>
+                            {model.name || model.modelID}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+            </>
+          ) : (
+            <>
+              {!isClaudeConfigured(claudeCfg) && (
+                <p className="text-[11px] text-amber-400">{t('claude.notConfigured')}</p>
               )}
-              {subAgents.length > 0 && (
-                <optgroup label={t('composer.subagentGroup')}>{subAgents.map(agentOpt)}</optgroup>
-              )}
-            </select>
-          </div>
-          <div>
-            <label className={labelClass} htmlFor="new-session-model">
-              {t('composer.model')}
-            </label>
-            <select
-              id="new-session-model"
-              data-testid="new-session-model"
-              value={modelValue}
-              onChange={(e) => setModelValue(e.target.value)}
-              className={selectClass}
-            >
-              {models.length === 0 && <option value="">{t('composer.modelPlaceholder')}</option>}
-              {[...modelsByProvider.entries()].map(([providerID, list]) => (
-                <optgroup key={providerID} label={providerID}>
-                  {list.map((model) => {
-                    const key = `${model.providerID}/${model.modelID}`;
-                    return (
-                      <option key={key} value={key}>
-                        {model.name || model.modelID}
-                      </option>
-                    );
-                  })}
-                </optgroup>
-              ))}
-            </select>
-          </div>
+              <div>
+                <label className={labelClass} htmlFor="new-session-claude-model">
+                  {t('newsession.claudeModel')}
+                </label>
+                <input
+                  id="new-session-claude-model"
+                  data-testid="new-session-claude-model"
+                  value={claudeModel}
+                  onChange={(e) => setClaudeModel(e.target.value)}
+                  placeholder={t('newsession.claudeModelPlaceholder')}
+                  className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="new-session-permission-mode">
+                  {t('newsession.permissionMode')}
+                </label>
+                <select
+                  id="new-session-permission-mode"
+                  data-testid="new-session-permission-mode"
+                  value={permissionMode}
+                  onChange={(e) => setPermissionMode(e.target.value)}
+                  className={selectClass}
+                >
+                  {['auto', 'acceptEdits', 'manual', 'dontAsk', 'plan'].map((mode) => (
+                    <option key={mode} value={mode}>
+                      {mode}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass} htmlFor="new-session-prompt">
+                  {t('newsession.initialPrompt')}
+                </label>
+                <textarea
+                  id="new-session-prompt"
+                  data-testid="new-session-prompt"
+                  value={initialPrompt}
+                  onChange={(e) => setInitialPrompt(e.target.value)}
+                  rows={3}
+                  placeholder={t('newsession.initialPromptPlaceholder')}
+                  className="w-full rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+            </>
+          )}
           {error && (
             <p role="alert" className="text-xs text-red-400">
               {error}

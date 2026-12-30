@@ -4,7 +4,8 @@
 
 export type ThemeMode = 'dark' | 'light';
 
-const STORAGE_KEY = 'seven.theme.v1';
+export const THEME_STORAGE_KEY = 'seven.theme.v1';
+const STORAGE_KEY = THEME_STORAGE_KEY;
 
 export function resolveInitialTheme(): ThemeMode {
   try {

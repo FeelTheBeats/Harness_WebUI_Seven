@@ -1,4 +1,19 @@
-export const HOME_DIRECTORY = '/root'
+// Home directory defaults to a valid readable path and is upgraded from the
+// dev server's /__seven__/service-auth response when the local user's home is
+// known. Never hardcode a nonexistent path: `~` and the initial pane
+// directory would otherwise trigger 500s from /api/fs/list on first launch.
+export const FALLBACK_HOME_DIRECTORY = '/'
+
+let homeDirectory = FALLBACK_HOME_DIRECTORY
+
+export function getHomeDirectory(): string {
+  return homeDirectory
+}
+
+export function setHomeDirectory(directory: string): void {
+  if (!directory || !directory.startsWith('/')) return
+  homeDirectory = normalizeAbsolutePath(directory)
+}
 
 /**
  * Normalize an absolute path lexically: collapse duplicate slashes and
@@ -27,9 +42,10 @@ export function resolveDirectoryInput(
 ): string | null {
   const trimmed = input.trim()
   if (trimmed === '') return null
-  if (trimmed === '~') return HOME_DIRECTORY
+  const home = getHomeDirectory()
+  if (trimmed === '~') return home
   if (trimmed.startsWith('~/')) {
-    return normalizeAbsolutePath(HOME_DIRECTORY + trimmed.slice(1))
+    return normalizeAbsolutePath(home + trimmed.slice(1))
   }
   if (trimmed.startsWith('/')) return normalizeAbsolutePath(trimmed)
   // Relative inputs (including `.`) resolve against currentDirectory;
@@ -43,13 +59,14 @@ export function parseCdCommand(
   previousDirectory: string | null,
 ): string | null {
   const trimmed = input.trim()
-  if (trimmed === 'cd') return HOME_DIRECTORY
+  const home = getHomeDirectory()
+  if (trimmed === 'cd') return home
   if (!trimmed.startsWith('cd')) return null
   const next = trimmed[2]
   if (next === undefined || !/\s/.test(next)) return null
 
   let rest = trimmed.slice(2).trim()
-  if (rest === '') return HOME_DIRECTORY
+  if (rest === '') return home
 
   // Strip one matching pair of surrounding single/double quotes.
   if (rest.length >= 2) {

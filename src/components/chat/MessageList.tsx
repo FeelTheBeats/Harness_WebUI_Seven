@@ -11,6 +11,20 @@ import type {
 import type { Language } from '../../lib/i18n';
 import { useLanguage, type LanguageContextValue } from '../../lib/LanguageContext';
 import { usePreferences, type MessageColumnWidth } from '../../lib/preferences';
+import { Markdown } from './Markdown';
+
+export type MessagePhaseKind =
+  | 'waiting'
+  | 'thinking'
+  | 'tool'
+  | 'generating'
+  | 'permission'
+  | 'retry';
+
+export interface MessagePhase {
+  kind: MessagePhaseKind;
+  tool?: string;
+}
 
 const COLUMN_WIDTH_CLASS: Record<MessageColumnWidth, string> = {
   '3xl': 'max-w-3xl',
@@ -25,8 +39,43 @@ interface MessageListProps {
   liveReasoning?: string;
   hasSession: boolean;
   isBusy?: boolean;
+  /** Epoch ms when the current busy turn started; drives the elapsed counter. */
+  busySince?: number;
+  /** Current turn phase (waiting/thinking/tool/generating/permission/retry). */
+  phase?: MessagePhase;
   /** Quote an assistant message into the composer draft. */
   onReply?: (text: string) => void;
+}
+
+function phaseLabel(phase: MessagePhase, t: LanguageContextValue['t']): string {
+  switch (phase.kind) {
+    case 'waiting':
+      return t('messages.phaseWaiting');
+    case 'thinking':
+      return t('messages.phaseThinking');
+    case 'tool':
+      return t('messages.phaseTool', { tool: phase.tool ?? '' });
+    case 'generating':
+      return t('messages.phaseGenerating');
+    case 'permission':
+      return t('messages.phasePermission');
+    case 'retry':
+      return t('messages.phaseRetry');
+  }
+}
+
+function useElapsed(busySince?: number): number {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (busySince === undefined) return;
+    const update = () => {
+      setElapsed(Math.max(0, Math.floor((Date.now() - busySince) / 1000)));
+    };
+    update();
+    const id = window.setInterval(update, 1000);
+    return () => window.clearInterval(id);
+  }, [busySince]);
+  return busySince === undefined ? 0 : elapsed;
 }
 
 function formatTime(ms: number, language: Language): string {
@@ -180,12 +229,11 @@ function AssistantMessage({
       {message.content.map((item, i) => {
         if (item.type === 'text') {
           return (
-            <div
+            <Markdown
               key={i}
-              className="whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-100"
-            >
-              {item.text}
-            </div>
+              text={item.text}
+              className="break-words text-sm leading-relaxed text-neutral-100"
+            />
           );
         }
         if (item.type === 'reasoning') {
@@ -363,9 +411,19 @@ function MessageRow({
   }
 }
 
-export function MessageList({ messages, liveText, liveReasoning, hasSession, isBusy, onReply }: MessageListProps) {
+export function MessageList({
+  messages,
+  liveText,
+  liveReasoning,
+  hasSession,
+  isBusy,
+  busySince,
+  phase,
+  onReply,
+}: MessageListProps) {
   const { t } = useLanguage();
   const prefs = usePreferences();
+  const elapsed = useElapsed(busySince);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   // "Pinned" = the viewport is stuck to the latest message. While pinned,
@@ -495,14 +553,27 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
       {visibleMessages.map((message) => (
         <MessageRow key={message.id} message={message} onReply={onReply} />
       ))}
-      {isBusy && !liveText && !liveReasoning && (
-        <div data-testid="msg-waiting" className="flex items-center gap-2 text-xs text-neutral-500">
+      {isBusy && (
+        <div
+          data-testid="msg-waiting"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500"
+        >
           <span className="flex gap-1" aria-hidden="true">
             <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-400" />
             <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-400 [animation-delay:150ms]" />
             <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-400 [animation-delay:300ms]" />
           </span>
-          <span>{t('messages.waiting')}</span>
+          <span>{phase ? phaseLabel(phase, t) : t('messages.waiting')}</span>
+          {busySince !== undefined && (
+            <span data-testid="msg-elapsed" className="text-neutral-600">
+              {elapsed < 60
+                ? t('messages.elapsed', { seconds: elapsed })
+                : t('messages.elapsedMin', {
+                    minutes: Math.floor(elapsed / 60),
+                    seconds: elapsed % 60,
+                  })}
+            </span>
+          )}
         </div>
       )}
       {liveReasoning && (
@@ -511,9 +582,10 @@ export function MessageList({ messages, liveText, liveReasoning, hasSession, isB
         </div>
       )}
       {liveText && (
-        <div className="whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-100">
-          {liveText}
-        </div>
+        <Markdown
+          text={liveText}
+          className="break-words text-sm leading-relaxed text-neutral-100"
+        />
       )}
       {messages.length === 0 && !liveText && (
         <p className="pt-8 text-center text-sm text-neutral-600">{t('messages.noMessages')}</p>

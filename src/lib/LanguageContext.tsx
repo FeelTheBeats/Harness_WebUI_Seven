@@ -15,12 +15,14 @@ import {
 
 import {
   getStoredLanguage,
+  LANGUAGE_STORAGE_KEY,
   storeLanguage,
   translate,
   type Language,
   type TranslationKey,
   type TranslationVars,
 } from './i18n';
+import { onStorageKey } from './storageSync';
 
 export interface LanguageContextValue {
   language: Language;
@@ -42,6 +44,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const setLanguage = useCallback((next: Language) => {
     storeLanguage(next);
     setLanguageState(next);
+  }, []);
+
+  useEffect(() => {
+    return onStorageKey(LANGUAGE_STORAGE_KEY, () => {
+      setLanguageState(getStoredLanguage());
+    });
   }, []);
 
   useEffect(() => {

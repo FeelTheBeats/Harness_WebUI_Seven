@@ -1,10 +1,13 @@
 // Settings modal: manual connection form, appearance (theme/language),
 // and Phase 1 diagnostics. Opened from the header gear button; the slim
 // manual-connection bar no longer occupies page flow.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-import type { DisplayError } from '../api/errors';
+import { testClaudeConnection } from '../api/claudeBoard';
+import { describeError, type DisplayError } from '../api/errors';
+import { useModalFocus } from '../hooks/useModalFocus';
 import type { AutofillNote, ConnectionStatus } from '../hooks/useServerConnection';
+import { updateClaudeConfig, useClaudeConfig } from '../lib/claudeConfig';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
 import { updatePreferences, usePreferences, type MessageColumnWidth } from '../lib/preferences';
@@ -44,6 +47,7 @@ function ToggleRow({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label}
         data-testid={testId}
         onClick={() => onChange(!checked)}
         className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-emerald-600' : 'bg-neutral-700'}`}
@@ -71,6 +75,36 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const { t } = useLanguage();
   const prefs = usePreferences();
+  const claudeCfg = useClaudeConfig();
+  const [claudeUrlDraft, setClaudeUrlDraft] = useState(claudeCfg.baseUrl);
+  const [claudeTokenDraft, setClaudeTokenDraft] = useState(claudeCfg.token);
+  const [claudeTest, setClaudeTest] = useState<{
+    state: 'idle' | 'testing' | 'ok' | 'error';
+    message?: string;
+  }>({ state: 'idle' });
+
+  function commitClaudeDraft() {
+    updateClaudeConfig({
+      baseUrl: claudeUrlDraft.trim(),
+      token: claudeTokenDraft.trim(),
+    });
+  }
+
+  async function testClaudeDraft() {
+    const nextCfg = {
+      ...claudeCfg,
+      baseUrl: claudeUrlDraft.trim(),
+      token: claudeTokenDraft.trim(),
+    };
+    updateClaudeConfig({ baseUrl: nextCfg.baseUrl, token: nextCfg.token });
+    setClaudeTest({ state: 'testing' });
+    try {
+      await testClaudeConnection(nextCfg);
+      setClaudeTest({ state: 'ok' });
+    } catch (err) {
+      setClaudeTest({ state: 'error', message: describeError(err).title });
+    }
+  }
   // Diagnostics stay folded away by default; the choice persists locally.
   const [diagOpen, setDiagOpen] = useState<boolean>(() => {
     try {
@@ -79,17 +113,10 @@ export function SettingsDialog({
       return false;
     }
   });
+  const dialogRef = useModalFocus(onClose);
   const inputClass =
     'w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-500 focus:border-neutral-500 focus:outline-none';
   const showNote = autofillNote === 'unavailable';
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose();
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   const sectionTitle = 'mb-3 text-sm font-semibold text-neutral-200';
   const segmentedButton = (active: boolean) =>
@@ -98,8 +125,8 @@ export function SettingsDialog({
       : 'rounded-full px-2.5 py-1 text-[11px] font-medium text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100';
   const segmentedGroup = 'flex shrink-0 rounded-full border border-neutral-700/70 bg-neutral-900/70 p-0.5 shadow-inner';
 
-  function handleNotifyToggle(next: boolean) {
-    updatePreferences({ notifyOnComplete: next });
+  function handleNotifyToggle(key: 'notifyOnComplete' | 'notifyOnPermission', next: boolean) {
+    updatePreferences({ [key]: next });
     if (next && typeof Notification !== 'undefined' && Notification.permission === 'default') {
       try {
         void Promise.resolve(Notification.requestPermission()).catch(() => undefined);
@@ -122,6 +149,7 @@ export function SettingsDialog({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('settings.title')}
@@ -222,6 +250,79 @@ export function SettingsDialog({
           </section>
 
           <section>
+            <h3 className={sectionTitle}>{t('settings.claudeConnection')}</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block sm:col-span-2">
+                <span className="mb-1 block text-xs text-neutral-400">{t('settings.claudeBaseUrl')}</span>
+                <input
+                  data-testid="settings-claude-base-url"
+                  className={inputClass}
+                  value={claudeUrlDraft}
+                  onChange={(e) => {
+                    setClaudeUrlDraft(e.target.value);
+                    setClaudeTest({ state: 'idle' });
+                  }}
+                  onBlur={commitClaudeDraft}
+                  placeholder="http://127.0.0.1:8787"
+                  spellCheck={false}
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="mb-1 block text-xs text-neutral-400">
+                  {t('settings.claudeToken')} <span className="text-neutral-600">{t('settings.claudeTokenHint')}</span>
+                </span>
+                <input
+                  data-testid="settings-claude-token"
+                  className={inputClass}
+                  type="password"
+                  autoComplete="off"
+                  value={claudeTokenDraft}
+                  onChange={(e) => {
+                    setClaudeTokenDraft(e.target.value);
+                    setClaudeTest({ state: 'idle' });
+                  }}
+                  onBlur={commitClaudeDraft}
+                  placeholder="board_token.txt"
+                  spellCheck={false}
+                />
+              </label>
+            </div>
+            <div className="mt-3">
+              <ToggleRow
+                label={t('settings.claudeEnable')}
+                checked={claudeCfg.enabled}
+                onChange={(next) => updateClaudeConfig({ enabled: next })}
+                testId="settings-claude-enabled"
+              />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="settings-claude-test"
+                disabled={claudeTest.state === 'testing'}
+                onClick={() => void testClaudeDraft()}
+                className="rounded border border-neutral-700 px-3 py-1.5 text-xs text-neutral-200 hover:bg-neutral-800 disabled:opacity-50"
+              >
+                {claudeTest.state === 'testing'
+                  ? t('settings.claudeTesting')
+                  : t('settings.claudeSaveTest')}
+              </button>
+              {claudeTest.state === 'ok' && (
+                <span role="status" className="text-xs text-emerald-400">
+                  {t('settings.claudeOk')}
+                </span>
+              )}
+              {claudeTest.state === 'error' && (
+                <span role="alert" className="text-xs text-red-400">
+                  {t('settings.claudeFailed')}
+                  {claudeTest.message ? `: ${claudeTest.message}` : ''}
+                </span>
+              )}
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-neutral-500">{t('settings.claudeHelp')}</p>
+          </section>
+
+          <section>
             <h3 className={sectionTitle}>{t('settings.appearance')}</h3>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="w-14 shrink-0 text-xs text-neutral-400">{t('settings.theme')}</span>
@@ -319,8 +420,26 @@ export function SettingsDialog({
               <ToggleRow
                 label={t('settings.notifyComplete')}
                 checked={prefs.notifyOnComplete}
-                onChange={handleNotifyToggle}
+                onChange={(next) => handleNotifyToggle('notifyOnComplete', next)}
                 testId="settings-pref-notify"
+              />
+              <ToggleRow
+                label={t('settings.notifyPermission')}
+                checked={prefs.notifyOnPermission}
+                onChange={(next) => handleNotifyToggle('notifyOnPermission', next)}
+                testId="settings-pref-notify-permission"
+              />
+              <ToggleRow
+                label={t('settings.alertSound')}
+                checked={prefs.alertSound}
+                onChange={(next) => updatePreferences({ alertSound: next })}
+                testId="settings-pref-alert-sound"
+              />
+              <ToggleRow
+                label={t('settings.autoShowChangelog')}
+                checked={prefs.autoShowChangelog}
+                onChange={(next) => updatePreferences({ autoShowChangelog: next })}
+                testId="settings-pref-auto-changelog"
               />
             </div>
           </section>

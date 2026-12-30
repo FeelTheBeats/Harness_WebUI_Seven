@@ -10,8 +10,8 @@ import { useEffect, useRef, useState } from 'react';
 import { describeError } from '../../api/errors';
 import { listSubdirectoryNames } from '../../api/fs';
 import {
-  HOME_DIRECTORY,
   directoryBaseName,
+  getHomeDirectory,
   parentDirectory,
   parseCdCommand,
   resolveDirectoryInput,
@@ -208,6 +208,8 @@ export function DirectoryField({
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    const native = e.nativeEvent;
+    if (native.isComposing || e.keyCode === 229 || native.keyCode === 229) return;
     if (e.key === 'ArrowDown') {
       if (onNavigateSessions?.(1)) {
         e.preventDefault();
@@ -252,16 +254,17 @@ export function DirectoryField({
     }
   }
 
+  const homeDirectory = getHomeDirectory();
   const promptLabel =
-    directory === HOME_DIRECTORY
+    directory === homeDirectory
       ? '~'
-      : directory.startsWith(`${HOME_DIRECTORY}/`)
-        ? `~${directory.slice(HOME_DIRECTORY.length)}`
+      : directory.startsWith(`${homeDirectory}/`)
+        ? `~${directory.slice(homeDirectory.length)}`
         : directory;
   const parent = parentDirectory(directory);
   const chips: Array<{ label: string; value: string; title: string }> = [
     { label: '..', value: parent, title: parent },
-    { label: '~', value: HOME_DIRECTORY, title: HOME_DIRECTORY },
+    { label: '~', value: homeDirectory, title: homeDirectory },
     ...recentDirectories
       .filter((d) => d !== directory)
       .slice(0, 4)

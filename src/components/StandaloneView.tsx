@@ -2,15 +2,18 @@
 // `?session=<id>&directory=<dir>` from a pane header or sidebar card.
 // Renders exactly one ChatPane full-window — no layout tree, no sidebar —
 // backed by its own connection/SSE stream in the new browser window.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { describeError } from '../api/errors';
 import { subscribeServerEvents } from '../api/events';
-import { getSession, interruptSession } from '../api/sessions';
+import { getSession } from '../api/sessions';
 import type { ServerConfig } from '../lib/connection';
-import { messageStore } from '../store/messageStore';
+import { resyncOpenCodeSessions, triggerResync } from '../lib/resync';
+import { isClaudeSessionId } from '../lib/sessionRef';
+import { claimSidePopout } from '../lib/sidePopout';
 import { applyServerEvent } from '../store/eventRouter';
 import { sessionStore } from '../store/sessionStore';
+import { claudeStore, useClaudePolling, useClaudeSnapshot } from '../store/claudeStore';
 import type { PaneLeaf } from '../store/paneLayoutStore';
 import { useLanguage } from '../lib/LanguageContext';
 import { ChatPane } from './chat/ChatPane';
@@ -28,6 +31,18 @@ export function StandaloneView({
   const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
   const [directory, setDirectory] = useState<string | null>(initialDirectory);
   const [error, setError] = useState<string | null>(null);
+  const sessionIdRef = useRef<string | null>(sessionId);
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+  }, [sessionId]);
+  const isClaudeInit = isClaudeSessionId(initialSessionId);
+  const isSidePopout = new URLSearchParams(window.location.search).get('side') === '1';
+  useEffect(() => {
+    if (!isSidePopout) return;
+    return claimSidePopout(initialSessionId);
+  }, [initialSessionId, isSidePopout]);
+  useClaudePolling(3000);
+  const claudeSnap = useClaudeSnapshot();
 
   // Own SSE subscription (mirrors Dashboard): without it, durable events
   // never bump needsSync, replies never render, and the pane stays stuck
@@ -37,7 +52,10 @@ export function StandaloneView({
       onEvent: (event) => {
         applyServerEvent(event);
       },
-      onReconnect: () => messageStore.requestSyncForAllTracked(),
+      onReconnect: () => {
+        triggerResync();
+        void resyncOpenCodeSessions(cfg, [sessionIdRef.current]);
+      },
     });
     return () => subscription.close();
   }, [cfg]);
@@ -47,6 +65,22 @@ export function StandaloneView({
   // show the error instead of an empty pseudo-session.
   const [validated, setValidated] = useState(false);
   useEffect(() => {
+    if (!isClaudeInit) return;
+    if (!claudeSnap.loaded) return;
+    if (!claudeSnap.configured) {
+      setError(t('claude.notConfigured'));
+      return;
+    }
+    const agent = claudeStore.findAgent(initialSessionId);
+    if (agent) {
+      if (!initialDirectory) setDirectory(agent.cwd ?? '/');
+      setValidated(true);
+    } else {
+      setError(t('standalone.sessionNotFound'));
+    }
+  }, [claudeSnap, initialDirectory, initialSessionId, isClaudeInit, t]);
+  useEffect(() => {
+    if (isClaudeInit) return;
     let cancelled = false;
     void getSession(cfg, initialSessionId)
       .then((info) => {
@@ -61,7 +95,7 @@ export function StandaloneView({
     return () => {
       cancelled = true;
     };
-  }, [cfg, initialDirectory, initialSessionId]);
+  }, [cfg, initialDirectory, initialSessionId, isClaudeInit]);
 
   // Keep the main-window Alt+I habit working in the standalone window.
   useEffect(() => {
@@ -92,7 +126,7 @@ export function StandaloneView({
 
   const leaf: PaneLeaf = {
     type: 'leaf',
-    id: 'standalone-pane',
+    id: `standalone-${initialSessionId}`,
     directory,
     sessionId,
   };
@@ -106,23 +140,16 @@ export function StandaloneView({
         isFocused
         isFullscreen
         onSessionChange={(_paneId, id) => {
-          // Detach = explicit close: stop the backend execution too.
-          if (!id && sessionId) void interruptSession(cfg, sessionId).catch(() => undefined);
+          // Detach/switch only releases the view; closing a session is an
+          // explicit card action.
           setSessionId(id);
         }}
         onDirectoryChange={(_paneId, dir) => {
-          if (sessionId) void interruptSession(cfg, sessionId).catch(() => undefined);
           setDirectory(dir);
         }}
         onSplit={() => undefined}
         onClosePane={() => {
-          const id = sessionId;
-          void (async () => {
-            // Await the interrupt before closing, or window.close()
-            // would abort the still in-flight request.
-            if (id) await interruptSession(cfg, id).catch(() => undefined);
-            window.close();
-          })();
+          window.close();
         }}
         onToggleFullscreen={() => undefined}
       />

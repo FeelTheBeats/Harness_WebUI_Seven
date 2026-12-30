@@ -2,6 +2,8 @@
 // Defaults preserve the original behavior exactly.
 import { useSyncExternalStore } from 'react';
 
+import { onStorageKey } from './storageSync';
+
 export type MessageColumnWidth = '3xl' | '4xl' | '5xl' | 'full';
 
 export interface Preferences {
@@ -11,6 +13,9 @@ export interface Preferences {
   followStreaming: boolean;
   expandReasoning: boolean;
   notifyOnComplete: boolean;
+  notifyOnPermission: boolean;
+  alertSound: boolean;
+  autoShowChangelog: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -20,6 +25,9 @@ export const DEFAULT_PREFERENCES: Preferences = {
   followStreaming: true,
   expandReasoning: false,
   notifyOnComplete: false,
+  notifyOnPermission: true,
+  alertSound: true,
+  autoShowChangelog: true,
 };
 
 const STORAGE_KEY = 'seven.preferences.v1';
@@ -46,6 +54,16 @@ function loadPreferences(): Preferences {
         typeof parsed.expandReasoning === 'boolean' ? parsed.expandReasoning : DEFAULT_PREFERENCES.expandReasoning,
       notifyOnComplete:
         typeof parsed.notifyOnComplete === 'boolean' ? parsed.notifyOnComplete : DEFAULT_PREFERENCES.notifyOnComplete,
+      notifyOnPermission:
+        typeof parsed.notifyOnPermission === 'boolean'
+          ? parsed.notifyOnPermission
+          : DEFAULT_PREFERENCES.notifyOnPermission,
+      alertSound:
+        typeof parsed.alertSound === 'boolean' ? parsed.alertSound : DEFAULT_PREFERENCES.alertSound,
+      autoShowChangelog:
+        typeof parsed.autoShowChangelog === 'boolean'
+          ? parsed.autoShowChangelog
+          : DEFAULT_PREFERENCES.autoShowChangelog,
     };
   } catch {
     return { ...DEFAULT_PREFERENCES };
@@ -58,6 +76,11 @@ const listeners = new Set<() => void>();
 function emit(): void {
   for (const listener of listeners) listener();
 }
+
+onStorageKey(STORAGE_KEY, () => {
+  current = loadPreferences();
+  emit();
+});
 
 export function getPreferences(): Preferences {
   return current;

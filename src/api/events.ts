@@ -24,6 +24,8 @@ export interface SubscribeHandlers {
 
 const INITIAL_DELAY_MS = 1_000;
 const MAX_DELAY_MS = 15_000;
+const STABLE_CONNECTION_MS = 5_000;
+const RECONNECT_NOTIFY_THROTTLE_MS = 1_000;
 
 /** True when the error signals a server-config change (see client.ts). */
 function isConfigChangedError(error: unknown): boolean {
@@ -45,6 +47,8 @@ export function subscribeServerEvents(
   let closed = false;
   let everConnected = false;
   let delayMs = INITIAL_DELAY_MS;
+  let connectedAt = 0;
+  let lastReconnectAt = 0;
 
   /** Wait out the backoff, waking early if close() aborts the controller. */
   function sleep(ms: number): Promise<void> {
@@ -65,17 +69,31 @@ export function subscribeServerEvents(
     });
   }
 
+  async function backoff(hadEvent: boolean): Promise<void> {
+    const stable =
+      hadEvent && connectedAt > 0 && Date.now() - connectedAt >= STABLE_CONNECTION_MS;
+    connectedAt = 0;
+    if (stable) delayMs = INITIAL_DELAY_MS;
+    const jitter = 0.8 + Math.random() * 0.4;
+    await sleep(Math.round(delayMs * jitter));
+    delayMs = Math.min(delayMs * 2, MAX_DELAY_MS);
+  }
+
   async function run(): Promise<void> {
     while (!closed) {
+      let hadEvent = false;
       try {
         const stream = getClient(cfg).event.subscribe({ signal: controller.signal });
         let firstOfThisStream = true;
         for await (const event of stream) {
           if (closed) break;
+          hadEvent = true;
           if (firstOfThisStream) {
             firstOfThisStream = false;
-            delayMs = INITIAL_DELAY_MS;
-            if (everConnected) {
+            connectedAt = Date.now();
+            const now = Date.now();
+            if (everConnected && now - lastReconnectAt >= RECONNECT_NOTIFY_THROTTLE_MS) {
+              lastReconnectAt = now;
               try {
                 handlers.onReconnect?.();
               } catch {
@@ -92,8 +110,7 @@ export function subscribeServerEvents(
         }
         if (closed || controller.signal.aborted) break;
         // Stream ended cleanly — treat as a drop: back off, then reconnect.
-        await sleep(delayMs);
-        delayMs = Math.min(delayMs * 2, MAX_DELAY_MS);
+        await backoff(hadEvent);
       } catch (error) {
         if (closed || controller.signal.aborted) break;
         // Config changed: caller resubscribes with the new config.
@@ -103,8 +120,7 @@ export function subscribeServerEvents(
         } catch {
           // Swallow: a faulty error callback must not kill the retry loop.
         }
-        await sleep(delayMs);
-        delayMs = Math.min(delayMs * 2, MAX_DELAY_MS);
+        await backoff(hadEvent);
       }
     }
   }

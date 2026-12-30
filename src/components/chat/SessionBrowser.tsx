@@ -1,17 +1,20 @@
 // Terminal-like session picker for an empty pane: lists sessions in the
 // current directory (newest first) plus subdirectories containing sessions.
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { SessionInfo } from '@opencode/client/promise';
 
 import { describeError } from '../../api/errors';
 import { listSubdirectoryNames } from '../../api/fs';
 import { listSessions } from '../../api/sessions';
+import { claudeStatusInfo } from '../../lib/claudeAdapter';
 import { directoryBaseName, normalizeAbsolutePath } from '../../lib/cdPath';
 import type { ServerConfig } from '../../lib/connection';
 import { useLanguage } from '../../lib/LanguageContext';
 import { formatRelativeTime, sessionTimestamp } from '../../lib/relativeTime';
+import { makeClaudeSessionId } from '../../lib/sessionRef';
+import { useClaudeSnapshot } from '../../store/claudeStore';
 import {
   sessionBookmarks,
   useFavoriteSessionIds,
@@ -225,6 +228,14 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
   }, [pageIndex]);
 
   const [showChildren, setShowChildren] = useState(false);
+  const claudeSnap = useClaudeSnapshot();
+  const claudeHere = useMemo(() => {
+    const normalized = directory.replace(/\/+$/, '') || '/';
+    return claudeSnap.all.filter((agent) => {
+      const cwd = (agent.cwd || '').replace(/\/+$/, '') || '/';
+      return cwd === normalized;
+    });
+  }, [claudeSnap, directory]);
 
   const fetchSessionsPage = useCallback(
     async (cursor?: string) =>
@@ -537,6 +548,31 @@ export const SessionBrowser = forwardRef<SessionBrowserHandle, SessionBrowserPro
       >
         {t('browser.newHere')}
       </button>
+
+      {claudeHere.length > 0 && (
+        <div data-testid="session-browser-claude" className="space-y-0.5">
+          {claudeHere.map((agent) => {
+            const info = claudeStatusInfo(agent);
+            return (
+              <button
+                key={agent.key}
+                type="button"
+                data-testid="session-browser-claude-row"
+                onClick={() => onOpen(makeClaudeSessionId(agent.key))}
+                className="flex w-full items-center gap-2 rounded-lg border border-orange-900/50 px-2 py-1.5 text-left text-xs hover:bg-neutral-900"
+              >
+                <span className={`h-2 w-2 shrink-0 rounded-full ${info.dotClass}`} />
+                <span className="min-w-0 flex-1 truncate text-neutral-200">
+                  {agent.name || agent.taskTitle || agent.key}
+                </span>
+                <span className="shrink-0 rounded border border-orange-800 px-1 text-[9px] leading-tight text-orange-300">
+                  {t('session.badgeClaude')}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {loading && <p className="px-1 py-1 text-xs text-neutral-500">{t('browser.loadingSessions')}</p>}
 

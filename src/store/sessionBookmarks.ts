@@ -4,6 +4,8 @@
 
 import { useSyncExternalStore } from 'react';
 
+import { onStorageKey } from '../lib/storageSync';
+
 export interface SessionBookmark {
   favorite?: boolean;
   note?: string;
@@ -19,21 +21,32 @@ class SessionBookmarksStore {
   private listeners = new Set<Listener>();
 
   constructor() {
+    this.reload();
+    onStorageKey(STORAGE_KEY, () => {
+      this.reload();
+      this.emit();
+    });
+  }
+
+  private reload(): void {
+    const next = new Map<string, SessionBookmark>();
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as Record<string, SessionBookmark>;
-      for (const [id, value] of Object.entries(parsed)) {
-        if (value && typeof value === 'object') {
-          this.byId.set(id, {
-            favorite: value.favorite === true ? true : undefined,
-            note: typeof value.note === 'string' && value.note ? value.note : undefined,
-          });
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, SessionBookmark>;
+        for (const [id, value] of Object.entries(parsed)) {
+          if (value && typeof value === 'object') {
+            next.set(id, {
+              favorite: value.favorite === true ? true : undefined,
+              note: typeof value.note === 'string' && value.note ? value.note : undefined,
+            });
+          }
         }
       }
     } catch {
       // Corrupt/unavailable storage — start empty.
     }
+    this.byId = next;
   }
 
   subscribe = (listener: Listener): (() => void) => {

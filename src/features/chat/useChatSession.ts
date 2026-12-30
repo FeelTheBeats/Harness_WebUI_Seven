@@ -24,8 +24,11 @@ import {
   switchSessionModel,
 } from '../../api/sessions';
 import { listPendingPermissions, replyToPermission, type PermissionDecision } from '../../api/permissions';
+import { listOpenCodeComposerCatalog, type ComposerCatalogItem } from '../../api/skills';
 import type { ServerConfig } from '../../lib/connection';
 import { translateStored } from '../../lib/i18n';
+import { isLongText, longTextToAttachment } from '../../lib/longText';
+import { rewriteSlashSkills } from '../../lib/slashPrompt';
 import { messageStore, useSessionMessages } from '../../store/messageStore';
 import { permissionStore, usePendingPermissions } from '../../store/permissionStore';
 import { sessionStore, useSessionMeta } from '../../store/sessionStore';
@@ -36,6 +39,8 @@ export interface UseChatSessionArgs {
   directory: string;
   sessionId: string | null;
   onSessionChange: (paneId: string, sessionId: string | null) => void;
+  /** False for Claude Code panes — skip all OpenCode requests/effects. */
+  enabled?: boolean;
 }
 
 const UNTOUCHED = '__untouched__';
@@ -70,10 +75,18 @@ function modelRefFromKey(key: string): ModelRef | null {
   return { id: key.slice(slash + 1), providerID: key.slice(0, slash) };
 }
 
-export function useChatSession({ cfg, paneId, directory, sessionId, onSessionChange }: UseChatSessionArgs) {
-  const view = useSessionMessages(sessionId);
-  const meta = useSessionMeta(sessionId);
-  const pendingPermissions = usePendingPermissions(sessionId);
+export function useChatSession({
+  cfg,
+  paneId,
+  directory,
+  sessionId,
+  onSessionChange,
+  enabled = true,
+}: UseChatSessionArgs) {
+  const effectiveSessionId = enabled ? sessionId : null;
+  const view = useSessionMessages(effectiveSessionId);
+  const meta = useSessionMeta(effectiveSessionId);
+  const pendingPermissions = usePendingPermissions(effectiveSessionId);
 
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -83,6 +96,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
   const [selectedModelKey, setSelectedModelKey] = useState<string>('');
   const [actionError, setActionError] = useState<DisplayError | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const [composerSkills, setComposerSkills] = useState<ComposerCatalogItem[]>([]);
 
   // Sentinel distinct from any sessionId (including null for unbound panes):
   // "user picked manually" must not collide with "no session yet".
@@ -99,12 +113,13 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     }
   });
   useEffect(() => {
+    if (!enabled) return;
     try {
       localStorage.setItem(draftKey, draft);
     } catch {
       // storage unavailable — draft simply stays in memory
     }
-  }, [draftKey, draft]);
+  }, [draftKey, draft, enabled]);
 
   // ---- Pending attachments (pane-local, in-memory only: data URLs can be
   // megabytes, so unlike the text draft they are not persisted to storage)
@@ -139,31 +154,47 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
 
   // ---- Message sync (REST snapshot; latest page, oldest first)
   const syncInFlightRef = useRef<string | null>(null);
+  const syncPendingRef = useRef<string | null>(null);
+  const currentSessionRef = useRef<string | null>(sessionId);
+  useEffect(() => {
+    currentSessionRef.current = sessionId;
+  }, [sessionId]);
   const syncMessages = useCallback(async () => {
-    if (!sessionId || syncInFlightRef.current === sessionId) return;
+    if (!enabled || !sessionId) return;
+    if (syncInFlightRef.current === sessionId) {
+      // A durable event arrived while a snapshot request was in flight:
+      // remember it and pull again as soon as the current request settles.
+      syncPendingRef.current = sessionId;
+      return;
+    }
     syncInFlightRef.current = sessionId;
     try {
-      const output = await listMessages(cfg, sessionId, { limit: 200, order: 'desc' });
-      const chronological = [...output.data].reverse();
-      messageStore.setMessages(sessionId, chronological);
-      setActionError(null);
+      do {
+        syncPendingRef.current = null;
+        const output = await listMessages(cfg, sessionId, { limit: 200, order: 'desc' });
+        if (!enabled || currentSessionRef.current !== sessionId) return;
+        const chronological = [...output.data].reverse();
+        messageStore.setMessages(sessionId, chronological);
+        setActionError(null);
+      } while (syncPendingRef.current === sessionId && currentSessionRef.current === sessionId);
     } catch (err) {
-      setActionError(describeError(err));
+      if (currentSessionRef.current === sessionId) setActionError(describeError(err));
     } finally {
       if (syncInFlightRef.current === sessionId) syncInFlightRef.current = null;
+      if (syncPendingRef.current === sessionId) syncPendingRef.current = null;
     }
-  }, [cfg, sessionId]);
+  }, [cfg, enabled, sessionId]);
 
   // ----- Bind: fetch session info + initial messages + permission snapshot
   useEffect(() => {
-    if (!sessionId) return;
+    if (!enabled || !sessionId) return;
     let cancelled = false;
     (async () => {
       try {
         const info = await getSession(cfg, sessionId);
         if (cancelled) return;
         sessionStore.setInfo(info);
-        if (info.time.busy && !info.time.idle) {
+        if ((info.time?.busy ?? 0) > (info.time?.idle ?? 0)) {
           sessionStore.setStatus(sessionId, { type: 'busy' });
         }
         if (agentTouchedForRef.current !== sessionId && info.agent) {
@@ -176,6 +207,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
         if (!cancelled) setActionError(describeError(err));
       }
       await syncMessages();
+      if (cancelled) return;
       try {
         const pending = await listPendingPermissions(cfg, sessionId);
         if (!cancelled) permissionStore.setForSession(sessionId, pending);
@@ -186,12 +218,12 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     return () => {
       cancelled = true;
     };
-  }, [cfg, sessionId, syncMessages]);
+  }, [cfg, enabled, sessionId, syncMessages]);
 
   // ----- needsSync (SSE durable events / reconnect) -> debounced re-pull
   const lastSyncRef = useRef(0);
   useEffect(() => {
-    if (!sessionId || view.needsSync === 0 || view.needsSync === lastSyncRef.current) return;
+    if (!enabled || !sessionId || view.needsSync === 0 || view.needsSync === lastSyncRef.current) return;
     lastSyncRef.current = view.needsSync;
     const timer = setTimeout(() => {
       void syncMessages();
@@ -200,10 +232,11 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
         .catch(() => undefined);
     }, 150);
     return () => clearTimeout(timer);
-  }, [cfg, sessionId, syncMessages, view.needsSync]);
+  }, [cfg, enabled, sessionId, syncMessages, view.needsSync]);
 
   // ----- Catalogs for this pane's directory (cold locations retry)
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     (async () => {
       for (let attempt = 0; attempt < 4 && !cancelled; attempt++) {
@@ -233,7 +266,26 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     return () => {
       cancelled = true;
     };
-  }, [cfg, directory]);
+  }, [cfg, directory, enabled]);
+
+  // ----- Skill/command catalog for the composer slash picker
+  useEffect(() => {
+    if (!enabled) {
+      setComposerSkills([]);
+      return;
+    }
+    let cancelled = false;
+    void listOpenCodeComposerCatalog(cfg, directory)
+      .then((items) => {
+        if (!cancelled) setComposerSkills(items);
+      })
+      .catch(() => {
+        if (!cancelled) setComposerSkills([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cfg, directory, enabled]);
 
   // ----- Ordinary initialization (no client-side preset direction):
   // session's own agent/model > server defaults (config default_agent /
@@ -241,6 +293,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
   // fallbacks (build primary agent / first model). A manual user pick
   // (touched ref) is never overridden.
   useEffect(() => {
+    if (!enabled) return;
     if (agentTouchedForRef.current === sessionId) return;
     if (agents.length === 0) return;
     let cancelled = false;
@@ -274,6 +327,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
   }, [agents, cfg, directory, meta?.agent, sessionId]);
 
   useEffect(() => {
+    if (!enabled) return;
     if (modelTouchedForRef.current === sessionId) return;
     if (meta?.model) {
       setSelectedModelKey(modelKey({ providerID: meta.model.providerID, modelID: meta.model.id }));
@@ -323,11 +377,23 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
 
   // ---- Actions
   const send = useCallback(async () => {
-    const text = draft.trim();
+    if (!enabled) return;
+    let text = draft.trim();
     if ((!text && attachments.length === 0) || busyAction) return;
     setBusyAction(true);
     setActionError(null);
     try {
+      let filesToSend = attachments.map((file) => ({ uri: file.uri, name: file.name }));
+      if (isLongText(text)) {
+        const longFile = await longTextToAttachment(text);
+        filesToSend = [
+          ...filesToSend,
+          { uri: longFile.uri, name: longFile.name },
+        ];
+        text = translateStored('composer.longTextInstruction');
+      }
+      const skillNames = composerSkills.filter((s) => s.kind === 'skill').map((s) => s.name);
+      text = rewriteSlashSkills(text, skillNames);
       let targetID = sessionId;
       const modelRef = selectedModelKey ? modelRefFromKey(selectedModelKey) : null;
       if (!targetID) {
@@ -357,7 +423,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
       await promptSession(cfg, targetID, text, {
         id: messageId,
         delivery: 'steer',
-        files: attachments,
+        files: filesToSend.length ? filesToSend : undefined,
       });
       setDraft('');
       setAttachments([]);
@@ -368,10 +434,10 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     } finally {
       setBusyAction(false);
     }
-  }, [attachments, busyAction, cfg, directory, draft, meta, onSessionChange, paneId, selectedAgent, selectedModelKey, sessionId]);
+  }, [attachments, busyAction, cfg, composerSkills, directory, draft, enabled, meta, onSessionChange, paneId, selectedAgent, selectedModelKey, sessionId]);
 
   const interrupt = useCallback(async () => {
-    if (!sessionId) return;
+    if (!enabled || !sessionId) return;
     try {
       await interruptSession(cfg, sessionId);
       sessionStore.setStatus(sessionId, { type: 'idle' });
@@ -383,7 +449,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
 
   const replyPermission = useCallback(
     async (requestID: string, decision: PermissionDecision) => {
-      if (!sessionId) return;
+      if (!enabled || !sessionId) return;
       try {
         await replyToPermission(cfg, sessionId, requestID, decision);
         permissionStore.applyReplied(sessionId, requestID);
@@ -391,7 +457,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
         setActionError(describeError(err));
       }
     },
-    [cfg, sessionId],
+    [cfg, enabled, sessionId],
   );
 
   const detachSession = useCallback(() => {
@@ -400,6 +466,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
 
   /** Create a fresh session in this pane's current directory and bind the pane to it. */
   const createSessionHere = useCallback(async () => {
+    if (!enabled) return;
     setBusyAction(true);
     setActionError(null);
     try {
@@ -415,7 +482,7 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     } finally {
       setBusyAction(false);
     }
-  }, [cfg, directory, onSessionChange, paneId, selectedAgent, selectedModelKey]);
+  }, [cfg, directory, enabled, onSessionChange, paneId, selectedAgent, selectedModelKey]);
 
   const busy = meta?.status.type === 'busy' || meta?.status.type === 'retry' || view.liveText.length > 0;
 
@@ -423,6 +490,10 @@ export function useChatSession({ cfg, paneId, directory, sessionId, onSessionCha
     view,
     meta,
     busy,
+    phase: meta?.phase ?? null,
+    busySince: meta?.busySince,
+    claudeAgent: undefined,
+    composerSkills,
     isDeleted: meta?.deleted ?? false,
     agents,
     models,

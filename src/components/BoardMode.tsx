@@ -10,10 +10,29 @@ import type { Project, SessionInfo } from '@opencode/client/promise';
 import { describeError, type DisplayError } from '../api/errors';
 import { getActiveSessions, listSessions } from '../api/sessions';
 import { listProjects } from '../api/server';
+import {
+  claudeAgentToSessionInfo,
+  claudeStatusInfo,
+  isClaudeAgentRunning,
+  type UnifiedSessionInfo,
+} from '../lib/claudeAdapter';
+import { useLongPress } from '../hooks/useLongPress';
 import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
+import { subscribeResync } from '../lib/resync';
+import {
+  ALL_AGENTS,
+  agentFilterLabel,
+  collectAgentKeys,
+  matchesAgentFilter,
+  readStoredAgentFilter,
+  storeAgentFilter,
+} from '../lib/sessionFilter';
+import { useIsSessionUnread } from '../lib/readState';
 import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
+import { isClaudeSessionId, shortSessionRef } from '../lib/sessionRef';
+import { useClaudeSnapshot } from '../store/claudeStore';
 import { sessionBookmarks, useFavoriteSessionIds, useSessionBookmark } from '../store/sessionBookmarks';
 import { useBusySessionIds, useSessionMeta } from '../store/sessionStore';
 import { isForkTitle, openStandaloneWindow, readSecondaryIds } from './chat/ChatPane';
@@ -26,6 +45,7 @@ export interface BoardModeProps {
   /** Explicitly closed sessions: History-only unless running. */
   closedSessionIds?: ReadonlySet<string>;
   onOpenSession: (session: SessionInfo) => void;
+  onCloseSession: (session: SessionInfo) => void;
 }
 
 const ACTIVE_POLL_MS = 5_000;
@@ -51,20 +71,30 @@ function SessionCard({
   directory,
   showOpenBadge = false,
   onOpenSession,
+  onCloseSession,
 }: {
   session: SessionInfo;
   directory: string;
   showOpenBadge?: boolean;
   onOpenSession: (session: SessionInfo) => void;
+  onCloseSession: (session: SessionInfo) => void;
 }) {
   const { t, language } = useLanguage();
   const meta = useSessionMeta(session.id);
   const bookmark = useSessionBookmark(session.id);
+  const unread = useIsSessionUnread(session.id);
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
-  const isBusy = meta?.status.type === 'busy' || meta?.status.type === 'retry';
+  const { longPressProps } = useLongPress(() => onCloseSession(session), {
+    ignoreInteractive: true,
+  });
+  const isClaude = isClaudeSessionId(session.id);
+  const claudeInfo = isClaude ? claudeStatusInfo((session as UnifiedSessionInfo).claude) : null;
+  const isBusy = isClaude && claudeInfo
+    ? claudeInfo.running
+    : meta?.status.type === 'busy' || meta?.status.type === 'retry';
 
-  const title = session.title?.trim() ? session.title : String(session.id).slice(0, 18);
+  const title = session.title?.trim() ? session.title : shortSessionRef(String(session.id));
   const sessionDirectory = session.location?.directory ?? directory;
   const agentModel = [session.agent, session.model?.id].filter(Boolean).join(' · ');
   const updated = sessionTimestamp(session) || undefined;
@@ -83,7 +113,8 @@ function SessionCard({
 
   return (
     <div
-      className={`relative rounded-2xl border bg-gradient-to-b from-neutral-900 to-neutral-950 shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-2xl ${
+      {...longPressProps}
+      className={`relative min-w-0 overflow-hidden rounded-2xl border bg-gradient-to-b from-neutral-900 to-neutral-950 shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-2xl ${
         bookmark.favorite ? 'border-amber-700/60' : 'border-neutral-700'
       }`}
     >
@@ -95,12 +126,30 @@ function SessionCard({
           >
             {title}
           </span>
+          {unread && (
+            <span
+              data-testid="session-unread"
+              className="shrink-0 rounded-full bg-emerald-500 px-1.5 text-[9px] font-semibold leading-4 text-neutral-950"
+            >
+              {t('sidebar.unread')}
+            </span>
+          )}
+          <span
+            className={`shrink-0 rounded border px-1 text-[9px] leading-tight ${
+              isClaude
+                ? 'border-orange-800 text-orange-300'
+                : 'border-neutral-700 text-neutral-500'
+            }`}
+          >
+            {isClaude ? t('session.badgeClaude') : t('session.badgeOpenCode')}
+          </span>
           {isBusy && (
             <span
               data-testid="session-busy-dot"
-              title={meta?.status.type}
-              aria-label={meta?.status.type}
-              className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber-400"
+              role="status"
+              title={t('sidebar.statusRunning')}
+              aria-label={t('sidebar.statusRunning')}
+              className="mt-1.5 h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber-400"
             />
           )}
           {session.parentID && (
@@ -149,6 +198,19 @@ function SessionCard({
           >
             ↗
           </button>
+          <button
+            type="button"
+            data-testid="session-close"
+            aria-label={t('board.closeSession')}
+            title={t('board.closeSessionHint')}
+            onClick={(event) => {
+              event.stopPropagation();
+              onCloseSession(session);
+            }}
+            className="shrink-0 rounded-full border border-red-900/70 px-2 py-1 text-[11px] leading-none text-red-400 hover:bg-red-950/50 hover:text-red-200"
+          >
+            ✕
+          </button>
         </span>
       </div>
 
@@ -187,6 +249,8 @@ function SessionCard({
             value={noteDraft}
             onChange={(e) => setNoteDraft(e.target.value)}
             onKeyDown={(e) => {
+              const native = e.nativeEvent;
+              if (native.isComposing || e.keyCode === 229 || native.keyCode === 229) return;
               if (e.key === 'Enter') saveNote();
               else if (e.key === 'Escape') setEditingNote(false);
             }}
@@ -216,12 +280,14 @@ function SessionCard({
   );
 }
 
-export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSessionIds, onOpenSession }: BoardModeProps) {
+export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSessionIds, onOpenSession, onCloseSession }: BoardModeProps) {
   const { t } = useLanguage();
   const [groups, setGroups] = useState<DirectoryGroup[]>([]);
+  const [directoryTotal, setDirectoryTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<DisplayError | null>(null);
   const [search, setSearch] = useState('');
+  const [agentFilter, setAgentFilter] = useState(() => readStoredAgentFilter());
   const [favOnly, setFavOnly] = useState(false);
   const [showChildren, setShowChildren] = useState(false);
   const [scope, setScope] = useState<'live' | 'history'>(() => {
@@ -235,6 +301,19 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
   const favoriteIds = useFavoriteSessionIds();
   const [activeIds, setActiveIds] = useState<string[]>([]);
   const trackedBusyIds = useBusySessionIds();
+  const claudeSnap = useClaudeSnapshot();
+  const claudeSessions = useMemo(
+    () => claudeSnap.all.map(claudeAgentToSessionInfo),
+    [claudeSnap],
+  );
+  const agentOptions = useMemo(
+    () =>
+      collectAgentKeys([
+        ...groups.flatMap((group) => group.sessions),
+        ...claudeSessions,
+      ]),
+    [groups, claudeSessions],
+  );
 
   // Live tick: server-reported running executions, polled like the
   // sidebar so running dots / membership stay current while browsing.
@@ -259,6 +338,14 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
   const activeSet = useMemo(
     () => new Set([...activeIds, ...trackedBusyIds]),
     [activeIds, trackedBusyIds],
+  );
+
+  useEffect(
+    () =>
+      subscribeResync(() => {
+        setRetryNonce((nonce) => nonce + 1);
+      }),
+    [],
   );
 
   const searchRef = useRef<HTMLInputElement>(null);
@@ -293,9 +380,11 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
       const additional = additionalDirectoriesKey
         ? additionalDirectoriesKey.split('\n').filter(Boolean)
         : [];
-      const directories = [
+      const allDirectories = [
         ...new Set([...additional, ...projects.map((p) => p.canonical)]),
-      ].slice(0, 12);
+      ];
+      setDirectoryTotal(allDirectories.length);
+      const directories = allDirectories.slice(0, 12);
 
       const results = await Promise.allSettled(
         directories.map((directory) =>
@@ -310,6 +399,12 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
       );
       if (cancelled) return;
 
+      if (directories.length > 0 && results.every((result) => result.status === 'rejected')) {
+        setError(describeError((results[0] as PromiseRejectedResult).reason));
+        setGroups([]);
+        setLoading(false);
+        return;
+      }
       setGroups(
         directories.map((directory, index) => ({
           directory,
@@ -332,12 +427,24 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
     const isLive = (s: SessionInfo) =>
       !secondaryIds.has(s.id) &&
       !isForkTitle(s.title) &&
-      (activeSet.has(s.id) ||
-        (((openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff) &&
-          !(closedSessionIds?.has(s.id) ?? false)));
-    return groups
-      .map((group) => {
-        let sessions = scope === 'live' ? group.sessions.filter(isLive) : group.sessions;
+      (isClaudeSessionId(s.id) && isClaudeAgentRunning((s as UnifiedSessionInfo).claude)
+        ? true
+        : activeSet.has(s.id) ||
+          (((openSessionIds?.has(s.id) ?? false) || sessionTimestamp(s) >= cutoff) &&
+            !(closedSessionIds?.has(s.id) ?? false)));
+    // Merge OpenCode directory groups with Claude Code agents grouped by cwd.
+    const merged = new Map<string, SessionInfo[]>();
+    for (const group of groups) merged.set(group.directory, [...group.sessions]);
+    for (const claudeSession of claudeSessions) {
+      const dir = claudeSession.location?.directory || '';
+      const list = merged.get(dir) ?? [];
+      list.push(claudeSession);
+      merged.set(dir, list);
+    }
+    return [...merged.entries()]
+      .map(([directory, allSessions]) => {
+        let sessions = scope === 'live' ? allSessions.filter(isLive) : allSessions;
+        sessions = sessions.filter((s) => matchesAgentFilter(s, agentFilter));
         if (favOnly) sessions = sessions.filter((s) => favSet.has(s.id));
         if (query) {
           sessions = sessions.filter((session) => {
@@ -345,7 +452,7 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
               session.title,
               session.id,
               session.location?.directory,
-              group.directory,
+              directory,
               session.agent,
               session.model?.id,
               session.model?.providerID,
@@ -359,18 +466,31 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
         }
         // Favorites first within each group (stable for equal rank).
         sessions = [...sessions].sort(
-          (a, b) => Number(favSet.has(b.id)) - Number(favSet.has(a.id)),
+          (a, b) =>
+            Number(favSet.has(b.id)) - Number(favSet.has(a.id)) ||
+            sessionTimestamp(b) - sessionTimestamp(a),
         );
-        return { directory: group.directory, sessions };
+        return { directory, sessions };
       })
       .filter((group) => group.sessions.length > 0);
-  }, [groups, search, favOnly, favoriteIds, activeSet, openSessionIds, closedSessionIds, scope]);
+  }, [
+    groups,
+    claudeSessions,
+    search,
+    favOnly,
+    favoriteIds,
+    activeSet,
+    openSessionIds,
+    closedSessionIds,
+    scope,
+    agentFilter,
+  ]);
 
   const hasVisibleSessions = filteredGroups.length > 0;
 
   return (
-    <section data-testid="board-mode" className="space-y-4">
-      <div className="flex gap-2">
+    <section data-testid="board-mode" className="min-w-0 space-y-4">
+      <div className="flex flex-wrap gap-2">
         <input
           ref={searchRef}
           type="text"
@@ -378,8 +498,27 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
           onChange={(event) => setSearch(event.target.value)}
           placeholder={t('board.searchPlaceholder')}
           aria-label={t('board.searchAria')}
-          className="min-w-0 flex-1 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 shadow-sm placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
+          className="min-w-[180px] flex-1 basis-48 rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-2 text-sm text-neutral-200 shadow-sm placeholder:text-neutral-500 focus:border-neutral-600 focus:outline-none"
         />
+        <select
+          data-testid="board-agent-filter"
+          aria-label={t('board.agentFilter')}
+          title={t('board.agentFilter')}
+          value={agentFilter}
+          onChange={(event) => {
+            const next = event.target.value;
+            setAgentFilter(next);
+            storeAgentFilter(next);
+          }}
+          className="shrink-0 rounded-xl border border-neutral-800 bg-neutral-950 px-2.5 py-2 text-xs text-neutral-200 focus:border-neutral-600 focus:outline-none"
+        >
+          <option value={ALL_AGENTS}>{t('board.allAgents')}</option>
+          {agentOptions.map((key) => (
+            <option key={key} value={key}>
+              {agentFilterLabel(key)}
+            </option>
+          ))}
+        </select>
         <div
           role="tablist"
           aria-label={t('sidebar.title')}
@@ -447,6 +586,12 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
 
       {loading && <p className="text-sm text-neutral-500">{t('browser.loadingSessions')}</p>}
 
+      {!loading && !error && directoryTotal > 12 && (
+        <p className="text-xs text-amber-400/90">
+          {t('board.directoryLimit', { shown: 12, total: directoryTotal })}
+        </p>
+      )}
+
       {!loading && error && (
         <div
           className="rounded border border-red-900 bg-red-950/40 px-3 py-2 text-sm"
@@ -474,7 +619,7 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
         !error &&
         filteredGroups.map((group) => (
           <section key={group.directory} className="space-y-2">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <h3 className="truncate text-sm font-semibold tracking-tight text-neutral-200">
                 {directoryBaseName(group.directory)}
               </h3>
@@ -488,7 +633,7 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
                 ({group.sessions.length})
               </span>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {group.sessions.map((session) => (
                 <SessionCard
                   key={session.id}
@@ -496,6 +641,7 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
                   directory={group.directory}
                   showOpenBadge={scope === 'history' && (openSessionIds?.has(session.id) ?? false)}
                   onOpenSession={onOpenSession}
+                  onCloseSession={onCloseSession}
                 />
               ))}
             </div>

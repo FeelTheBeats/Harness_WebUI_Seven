@@ -5,22 +5,28 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { subscribeServerEvents } from '../api/events';
 import { interruptSession } from '../api/sessions';
+import { interruptClaudeAgent } from '../api/claudeBoard';
 import { listProjects } from '../api/server';
+import { playAlertBeep, showDesktopNotification, startTitleFlash } from '../lib/alerts';
+import { claudeAgentLastAssistantMs, isClaudeAgentRunning } from '../lib/claudeAdapter';
+import { getClaudeConfig, isClaudeConfigured } from '../lib/claudeConfig';
 import type { ServerConfig } from '../lib/connection';
+import { markSessionRead, markSessionUnread } from '../lib/readState';
+import { resyncOpenCodeSessions, triggerResync } from '../lib/resync';
+import { boardKeyFromClaudeSessionId, isClaudeSessionId } from '../lib/sessionRef';
+import { claudeStore, useClaudePolling, useClaudeSnapshot } from '../store/claudeStore';
 import {
   allLeaves,
-  findLeaf,
   MAX_PANES,
   paneLayoutStore,
   usePaneLayout,
   type PaneLeaf,
 } from '../store/paneLayoutStore';
-import { persistClosedSessionIds, readClosedSessionIds } from '../lib/closedSessions';
+import { updateClosedSession, useClosedSessionIds } from '../lib/closedSessions';
 import { translateStored } from '../lib/i18n';
 import { useLanguage } from '../lib/LanguageContext';
 import { getPreferences } from '../lib/preferences';
 import { applyServerEvent } from '../store/eventRouter';
-import { messageStore } from '../store/messageStore';
 import { sessionStore } from '../store/sessionStore';
 import { useTerminalLines } from '../store/terminalStore';
 import type { OpenCodeEvent, SessionInfo } from '@opencode/client/promise';
@@ -52,32 +58,29 @@ export function Dashboard({ cfg }: DashboardProps) {
   const sidebarRef = useRef<SessionSidebarHandle | null>(null);
 
   // Explicitly closed sessions leave Live lists until reopened.
-  const [closedSessionIds, setClosedSessionIds] = useState<ReadonlySet<string>>(() =>
-    readClosedSessionIds(),
-  );
+  const closedSessionIds = useClosedSessionIds();
   const markSessionClosed = useCallback((id: string) => {
-    setClosedSessionIds((prev) => {
-      if (prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.add(id);
-      persistClosedSessionIds(next);
-      return next;
-    });
+    updateClosedSession(id, true);
   }, []);
   const markSessionOpened = useCallback((id: string) => {
-    setClosedSessionIds((prev) => {
-      if (!prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.delete(id);
-      persistClosedSessionIds(next);
-      return next;
-    });
+    updateClosedSession(id, false);
   }, []);
+  // Claude Code agents are polled from the board API while the dashboard mounts.
+  useClaudePolling(3000);
+  const claudeSnap = useClaudeSnapshot();
+
   // Explicit close = leave Live lists AND stop the backend execution
   // (best-effort: idle sessions have nothing running to interrupt).
   const closeSession = useCallback(
     (id: string) => {
       markSessionClosed(id);
+      if (isClaudeSessionId(id)) {
+        const ccfg = getClaudeConfig();
+        if (isClaudeConfigured(ccfg)) {
+          void interruptClaudeAgent(ccfg, boardKeyFromClaudeSessionId(id)).catch(() => undefined);
+        }
+        return;
+      }
       void interruptSession(cfg, id).catch(() => undefined);
     },
     [cfg, markSessionClosed],
@@ -100,10 +103,13 @@ export function Dashboard({ cfg }: DashboardProps) {
 
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('seven.sidebar.v1') !== 'closed';
+      const stored = localStorage.getItem('seven.sidebar.v1');
+      if (stored === 'closed') return false;
+      if (stored === 'open') return true;
     } catch {
-      return true;
+      // storage unavailable — fall through to viewport heuristic
     }
+    return typeof window === 'undefined' ? true : window.innerWidth >= 1024;
   });
   useEffect(() => {
     try {
@@ -237,7 +243,9 @@ export function Dashboard({ cfg }: DashboardProps) {
     listProjects(cfg)
       .then((projects) => {
         if (!cancelled) {
-          setRecentDirectories([...new Set(projects.map((p) => p.canonical))]);
+          const list = [...new Set(projects.map((p) => p.canonical))];
+          setRecentDirectories(list);
+          if (list[0]) paneLayoutStore.adoptDefaultDirectory(list[0]);
         }
       })
       .catch(() => undefined);
@@ -258,30 +266,141 @@ export function Dashboard({ cfg }: DashboardProps) {
     }
   }, [fullscreenPaneId, leaves]);
 
-  // Browser notification when a pane-bound session finishes, while the
-  // tab is backgrounded (opt-in via Settings › General). Reads live
-  // preference/store state at fire time, so the SSE closure never stales.
+  const focusedPaneRef = useRef<string | null>(focusedPaneId);
+  focusedPaneRef.current = focusedPaneId;
+
+  function isSessionBeingViewed(sessionId: string): boolean {
+    if (typeof document !== 'undefined' && (document.hidden || !document.hasFocus())) return false;
+    const leavesNow = allLeaves(paneLayoutStore.getSnapshot());
+    const focused = leavesNow.find((leaf) => leaf.id === focusedPaneRef.current);
+    if (focused?.sessionId === sessionId) return true;
+    return leavesNow.some((leaf) => leaf.sessionId === sessionId) && focusedPaneRef.current === null;
+  }
+
+  function notifyDesktop(title: string, body: string, onClick?: () => void): void {
+    showDesktopNotification(title, body, { onClick });
+  }
+
+  // Browser notification + sound + title flash when a session finishes or
+  // needs approval (opt-in via Settings › General).
   function maybeNotifyComplete(event: OpenCodeEvent) {
-    if (!getPreferences().notifyOnComplete) return;
     const type = event.type as string;
     if (type !== 'session.execution.succeeded' && type !== 'session.execution.failed') return;
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    if (!document.hidden && document.hasFocus()) return;
     const sessionID = (event as { data?: { sessionID?: string } }).data?.sessionID;
+    if (sessionID && !isSessionBeingViewed(sessionID)) {
+      markSessionUnread(sessionID);
+    }
+    if (!getPreferences().notifyOnComplete) return;
+    if (!document.hidden && document.hasFocus()) return;
     if (!sessionID) return;
     const bound = allLeaves(paneLayoutStore.getSnapshot()).some((leaf) => leaf.sessionId === sessionID);
     if (!bound) return;
     const title = sessionStore.getMeta(sessionID)?.title?.trim() || sessionID.slice(0, 18);
-    const notification = new Notification(title, {
-      body: translateStored(
-        type === 'session.execution.succeeded' ? 'notify.finishedBody' : 'notify.failedBody',
-      ),
-    });
-    notification.onclick = () => {
-      window.focus();
-      notification.close();
-    };
+    const body = translateStored(
+      type === 'session.execution.succeeded' ? 'notify.finishedBody' : 'notify.failedBody',
+    );
+    if (getPreferences().alertSound) playAlertBeep();
+    startTitleFlash(`● ${title}`);
+    notifyDesktop(title, body);
   }
+
+  function maybeNotifyPermission(event: OpenCodeEvent) {
+    if ((event.type as string) !== 'permission.asked') return;
+    const sessionID = (event as { data?: { sessionID?: string } }).data?.sessionID;
+    if (!sessionID) return;
+    if (!isSessionBeingViewed(sessionID)) markSessionUnread(sessionID);
+    const prefs = getPreferences();
+    if (!prefs.notifyOnPermission) return;
+    if (!document.hidden && document.hasFocus()) return;
+    const action =
+      (event.data as { action?: string } | undefined)?.action ??
+      translateStored('permission.required');
+    const title = sessionStore.getMeta(sessionID)?.title?.trim() || sessionID.slice(0, 18);
+    const heading = translateStored('alerts.permissionTitle', { session: title });
+    const body = translateStored('alerts.permissionBody', { action });
+    if (prefs.alertSound) playAlertBeep();
+    startTitleFlash(`● ${heading}`);
+    notifyDesktop(heading, body, () => {
+      window.focus();
+      layout.setLeafSession(
+        focusedPaneRef.current ?? leaves[0]?.id ?? '',
+        sessionID,
+      );
+    });
+  }
+
+  // Claude Code agents: detect new assistant output / pending permissions
+  // from the 3s board poll and feed the same unread + alert paths.
+  const claudeSeenRef = useRef<Map<string, { ts: number; running: boolean; pending: string }>>(new Map());
+  useEffect(() => {
+    const prevMap = claudeSeenRef.current;
+    const nextMap = new Map<string, { ts: number; running: boolean; pending: string }>();
+    for (const agent of claudeSnap.all) {
+      const sessionId = `claude:${agent.key}`;
+      const ts = claudeAgentLastAssistantMs(agent);
+      const running = isClaudeAgentRunning(agent);
+      const pending = (agent.pendingPermissions ?? []).map((p) => p.request_id).join(',');
+      const prev = prevMap.get(agent.key);
+      nextMap.set(agent.key, { ts, running, pending });
+      if (!prev) continue;
+      const viewing = isSessionBeingViewed(sessionId);
+      if (pending && pending !== prev.pending && !viewing) {
+        markSessionUnread(sessionId);
+        const prefs = getPreferences();
+        if (prefs.notifyOnPermission && (!document.hasFocus() || document.hidden)) {
+          const perm = agent.pendingPermissions?.[0];
+          const title = agent.name || agent.taskTitle || agent.key;
+          const heading = translateStored('alerts.permissionTitle', { session: title });
+          const body = translateStored('alerts.permissionBody', {
+            action: perm?.tool_name || 'tool',
+          });
+          if (prefs.alertSound) playAlertBeep();
+          startTitleFlash(`● ${heading}`);
+          notifyDesktop(heading, body);
+        }
+      }
+      if (ts > prev.ts && !viewing) markSessionUnread(sessionId, ts);
+      if (prev.running && !running && ts > prev.ts && !viewing) {
+        const prefs = getPreferences();
+        if (prefs.notifyOnComplete && (!document.hasFocus() || document.hidden)) {
+          const title = agent.name || agent.taskTitle || agent.key;
+          const body = translateStored(
+            agent.status === 'error' ? 'notify.failedBody' : 'notify.finishedBody',
+          );
+          if (prefs.alertSound) playAlertBeep();
+          startTitleFlash(`● ${title}`);
+          notifyDesktop(title, body);
+        }
+      }
+    }
+    claudeSeenRef.current = nextMap;
+  }, [claudeSnap]);
+
+  // Mark the focused session read when it is visible/focused.
+  const focusedSessionId = leaves.find((leaf) => leaf.id === focusedPaneId)?.sessionId ?? null;
+  useEffect(() => {
+    if (!focusedSessionId) return;
+    markSessionRead(focusedSessionId);
+  }, [focusedSessionId, focusedPaneId]);
+  useEffect(() => {
+    function onVisibility() {
+      if (document.hidden) return;
+      const leavesNow = allLeaves(paneLayoutStore.getSnapshot());
+      const focused = leavesNow.find((leaf) => leaf.id === focusedPaneRef.current);
+      if (focused?.sessionId) markSessionRead(focused.sessionId);
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onVisibility);
+    };
+  }, []);
+
+  // Refresh Claude agents immediately when config changes.
+  useEffect(() => {
+    void claudeStore.refresh();
+  }, [claudeSnap.configured]);
 
   // Re-grid panes when the window flips orientation (landscape <-> portrait).
   useEffect(() => {
@@ -304,15 +423,25 @@ export function Dashboard({ cfg }: DashboardProps) {
     };
   }, []);
 
+  const boundSessionIdsRef = useRef<string[]>([]);
+  useEffect(() => {
+    boundSessionIdsRef.current = [...openSessionIds];
+  }, [openSessionIds]);
+
   // The one global SSE stream for this window. Reconnect -> re-pull every
-  // tracked session (deltas lost while down are healed from message.list).
+  // tracked session, refresh open session metadata/permissions and let
+  // sidebar/board views reload.
   useEffect(() => {
     const subscription = subscribeServerEvents(cfg, {
       onEvent: (event) => {
         applyServerEvent(event);
         maybeNotifyComplete(event);
+        maybeNotifyPermission(event);
       },
-      onReconnect: () => messageStore.requestSyncForAllTracked(),
+      onReconnect: () => {
+        triggerResync();
+        void resyncOpenCodeSessions(cfg, boundSessionIdsRef.current);
+      },
     });
     return () => subscription.close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -343,22 +472,20 @@ export function Dashboard({ cfg }: DashboardProps) {
 
   const handleSessionChange = useCallback(
     (paneId: string, sessionId: string | null) => {
-      const previous = findLeaf(layout.tree, paneId)?.sessionId ?? null;
-      if (sessionId) markSessionOpened(sessionId);
-      else if (previous) closeSession(previous);
+      if (sessionId) {
+        markSessionOpened(sessionId);
+        markSessionRead(sessionId);
+      }
       layout.setLeafSession(paneId, sessionId);
     },
-    [layout, markSessionOpened, closeSession],
+    [layout, markSessionOpened],
   );
 
   const handleDirectoryChange = useCallback(
     (paneId: string, directory: string) => {
-      // setLeafDirectory unbinds the session — that counts as closing it.
-      const previous = findLeaf(layout.tree, paneId)?.sessionId ?? null;
-      if (previous) closeSession(previous);
       layout.setLeafDirectory(paneId, directory);
     },
-    [layout, closeSession],
+    [layout],
   );
 
   // Board mode: open a session card into the focused pane (geek view).
@@ -372,22 +499,26 @@ export function Dashboard({ cfg }: DashboardProps) {
       }
       layout.setLeafSession(target.id, session.id);
       markSessionOpened(session.id);
+      markSessionRead(session.id);
       setFocusedPaneId(target.id);
       setAutoFocusPaneId(target.id);
       setFullscreenPaneId(null);
       setMode('geek');
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setSidebarOpen(false);
+      }
     },
     [focusedPaneId, layout, leaves, markSessionOpened],
   );
 
   const handleClosePane = useCallback(
     (paneId: string) => {
-      const closing = findLeaf(layout.tree, paneId)?.sessionId ?? null;
-      if (closing) closeSession(closing);
+      // Closing the pane only releases the view; the session keeps running
+      // and stays in Live. Explicit session closing lives on the cards.
       layout.closeLeaf(paneId);
       if (fullscreenPaneId === paneId) setFullscreenPaneId(null);
     },
-    [layout, fullscreenPaneId, closeSession],
+    [layout, fullscreenPaneId],
   );
 
   const renderLeaf = useCallback(
@@ -566,6 +697,13 @@ export function Dashboard({ cfg }: DashboardProps) {
       )}
 
       <div className="relative flex min-h-0 flex-1 items-stretch gap-3">
+        {mode === 'geek' && sidebarOpen && (
+          <div
+            className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+            aria-hidden="true"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
         {mode === 'geek' &&
           (sidebarOpen ? (
             <SessionSidebar
@@ -577,6 +715,7 @@ export function Dashboard({ cfg }: DashboardProps) {
             closedSessionIds={closedSessionIds}
             currentSessionId={focusedLeaf?.sessionId ?? null}
             onOpenSession={enterSession}
+            onCloseSession={(session) => closeSession(session.id)}
             onCollapse={() => setSidebarOpen(false)}
           />
         ) : (
@@ -601,6 +740,7 @@ export function Dashboard({ cfg }: DashboardProps) {
                 openSessionIds={openSessionIds}
                 closedSessionIds={closedSessionIds}
                 onOpenSession={enterSession}
+                onCloseSession={(session) => closeSession(session.id)}
               />
             </div>
           ) : (

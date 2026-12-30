@@ -5,7 +5,7 @@
 // inputs so it can live outside the sidebar.
 import { useEffect, useState } from 'react';
 
-import { getActiveSessions, getSession, listAllSessionsFlat } from '../api/sessions';
+import { getActiveSessions, getSession } from '../api/sessions';
 import { isForkTitle, readSecondaryIds } from './chat/ChatPane';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
@@ -97,21 +97,18 @@ export function HostStatsPanel({
     let cancelled = false;
     async function pollAgents() {
       try {
-        const directories = directoriesKey ? directoriesKey.split('\n') : [];
-        const [activeResult, listResult] = await Promise.allSettled([
-          getActiveSessions(cfg),
-          listAllSessionsFlat(cfg, directories),
-        ]);
+        const activeResult = await getActiveSessions(cfg);
+        const activeIds = Object.keys(activeResult);
         if (cancelled) return;
-        const activeIds = activeResult.status === 'fulfilled' ? Object.keys(activeResult.value) : [];
-        const byId = new Map(
-          (listResult.status === 'fulfilled' ? listResult.value : []).map((s) => [s.id, s]),
-        );
-        // Running sessions outside the aggregated root list (e.g.
-        // subagents) are classified by fetching them directly.
-        const missing = activeIds.filter((id) => !byId.has(id));
-        const fetched = await Promise.allSettled(missing.map((id) => getSession(cfg, id)));
+        if (activeIds.length === 0) {
+          setAgents({ main: 0, sub: 0 });
+          return;
+        }
+        // Only running sessions are needed for main/sub classification;
+        // the full session list across every directory is not.
+        const fetched = await Promise.allSettled(activeIds.map((id) => getSession(cfg, id)));
         if (cancelled) return;
+        const byId = new Map<string, { parentID?: string; title?: string }>();
         for (const result of fetched) {
           if (result.status === 'fulfilled') byId.set(result.value.id, result.value);
         }

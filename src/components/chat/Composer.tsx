@@ -1,7 +1,7 @@
 // Pane-local input: draft text + attachments + agent/model selectors +
 // send/interrupt. Draft/attachment state lives in useChatSession.
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 
 import type { AgentInfo, ModelInfo } from '@opencode/client/promise';
 
@@ -21,6 +21,8 @@ interface ComposerProps {
   registerTextarea?: (element: HTMLTextAreaElement | null) => void;
   busy: boolean;
   busyAction: boolean;
+  disabled?: boolean;
+  sendHint?: string | null;
   agents: AgentInfo[];
   agentValue: string;
   onAgentChange: (agentId: string) => void;
@@ -28,10 +30,20 @@ interface ComposerProps {
   modelValue: string;
   onModelChange: (key: string) => void;
   catalogLoaded: boolean;
+  skills?: Array<{ name: string; description?: string; kind: 'skill' | 'command' }>;
+  skillsLoading?: boolean;
+  hideSelectors?: boolean;
 }
 
 const selectClass =
   'max-w-44 truncate rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs text-neutral-200 focus:border-neutral-500 focus:outline-none';
+
+const SLASH_TOKEN = /(^|\s)\/([A-Za-z0-9][A-Za-z0-9_-]*)?$/;
+
+function isImeComposing(e: React.KeyboardEvent): boolean {
+  const native = e.nativeEvent;
+  return native.isComposing || e.keyCode === 229 || native.keyCode === 229;
+}
 
 export function Composer({
   draft,
@@ -45,6 +57,8 @@ export function Composer({
   registerTextarea,
   busy,
   busyAction,
+  disabled = false,
+  sendHint,
   agents,
   agentValue,
   onAgentChange,
@@ -52,18 +66,60 @@ export function Composer({
   modelValue,
   onModelChange,
   catalogLoaded,
+  skills,
+  skillsLoading,
+  hideSelectors = false,
 }: ComposerProps) {
   const { t } = useLanguage();
   const prefs = usePreferences();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const [caret, setCaret] = useState<number | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+
+  const beforeCursor = caret == null ? draft : draft.slice(0, caret);
+  const slashMatch = SLASH_TOKEN.exec(beforeCursor);
+  const slashToken = slashMatch ? (slashMatch[2] ?? '') : '';
+  const tokenLower = slashToken.toLowerCase();
+  const catalog = skills ?? [];
+  const matches = slashMatch
+    ? catalog.filter((item) => item.name.toLowerCase().includes(tokenLower))
+    : [];
+  const ordered = [
+    ...matches.filter((item) => item.kind === 'skill'),
+    ...matches.filter((item) => item.kind === 'command'),
+  ];
+  const skillCount = ordered.length - matches.filter((item) => item.kind === 'command').length;
+  const menuOpen =
+    slashMatch != null && !dismissed && (skills !== undefined || skillsLoading === true);
+  const activeSafe = ordered.length === 0 ? 0 : Math.min(activeIndex, ordered.length - 1);
 
   function addFilesFromList(list: FileList | null) {
     if (list && list.length > 0) onAddFiles(Array.from(list));
   }
 
+  function completeSlash(item: { name: string }) {
+    if (!slashMatch) return;
+    const cursor = caret ?? draft.length;
+    const start = cursor - slashToken.length - 1;
+    const next = `${draft.slice(0, start)}/${item.name} ${draft.slice(cursor)}`;
+    const nextCaret = start + item.name.length + 2;
+    onDraftChange(next);
+    setCaret(nextCaret);
+    setActiveIndex(0);
+    setDismissed(true);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(nextCaret, nextCaret);
+    });
+  }
+
   return (
     <div
-      className="border-t border-neutral-700 px-3 py-2"
+      className="relative border-t border-neutral-700 px-3 py-2"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -106,38 +162,138 @@ export function Composer({
           e.target.value = '';
         }}
       />
-      <textarea
-        ref={registerTextarea}
-        value={draft}
-        onChange={(e) => onDraftChange(e.target.value)}
-        onPaste={(e) => {
-          if (e.clipboardData.files.length > 0) {
-            e.preventDefault();
-            addFilesFromList(e.clipboardData.files);
-          }
-        }}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l' && onFocusDirectory) {
-            e.preventDefault();
-            onFocusDirectory();
-          } else if (e.key === 'Enter' && !e.shiftKey) {
-            const shouldSend = prefs.enterToSend || e.ctrlKey || e.metaKey;
-            if (shouldSend) {
+      {sendHint && (
+        <p data-testid="composer-send-hint" role="status" className="mb-1.5 text-[11px] text-amber-400/90">
+          {sendHint}
+        </p>
+      )}
+      <div className="relative">
+        {menuOpen && (
+          <div
+            role="listbox"
+            aria-label={t('composer.slashMenuAria')}
+            className="absolute inset-x-0 bottom-full z-30 mb-1 max-h-60 overflow-y-auto rounded-xl border border-neutral-700 bg-neutral-950 shadow-2xl"
+          >
+            {ordered.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-neutral-500">{t('composer.slashEmpty')}</div>
+            ) : (
+              <>
+                {(['skill', 'command'] as const).map((kind) => {
+                  const items = matches.filter((item) => item.kind === kind);
+                  if (items.length === 0) return null;
+                  const offset = kind === 'skill' ? 0 : skillCount;
+                  return (
+                    <div key={kind}>
+                      <div className="px-2 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
+                        {t(kind === 'skill' ? 'composer.slashSkills' : 'composer.slashCommands')}
+                      </div>
+                      {items.map((item, i) => {
+                        const index = offset + i;
+                        const active = index === activeSafe;
+                        return (
+                          <button
+                            key={`${item.kind}:${item.name}`}
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            onMouseDown={(e) => e.preventDefault()}
+                            onMouseEnter={() => setActiveIndex(index)}
+                            onClick={() => completeSlash(item)}
+                            className={`flex w-full items-baseline gap-2 px-2 py-1 text-left text-xs ${
+                              active
+                                ? 'bg-emerald-900/40 text-neutral-100'
+                                : 'text-neutral-300 hover:bg-neutral-800'
+                            }`}
+                          >
+                            <span className="shrink-0 font-mono text-emerald-300">/{item.name}</span>
+                            {item.description && (
+                              <span className="min-w-0 truncate text-[11px] text-neutral-500">
+                                {item.description}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+            <div className="border-t border-neutral-800 px-2 py-1 text-[10px] text-neutral-600">
+              {t('composer.slashHint')}
+            </div>
+          </div>
+        )}
+        <textarea
+          ref={(el) => {
+            textareaRef.current = el;
+            registerTextarea?.(el);
+          }}
+          value={draft}
+          onChange={(e) => {
+            setDismissed(false);
+            setActiveIndex(0);
+            setCaret(e.target.selectionStart);
+            onDraftChange(e.target.value);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onBlur={() => setDismissed(true)}
+          onPaste={(e) => {
+            if (e.clipboardData.files.length > 0) {
               e.preventDefault();
-              onSend();
+              addFilesFromList(e.clipboardData.files);
             }
+          }}
+          onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
+            if (menuOpen) {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setDismissed(true);
+                return;
+              }
+              if (ordered.length > 0) {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setActiveIndex((activeSafe + 1) % ordered.length);
+                  return;
+                }
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setActiveIndex((activeSafe - 1 + ordered.length) % ordered.length);
+                  return;
+                }
+                if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+                  e.preventDefault();
+                  completeSlash(ordered[activeSafe]);
+                  return;
+                }
+              }
+            }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l' && onFocusDirectory) {
+              e.preventDefault();
+              onFocusDirectory();
+            } else if (e.key === 'Enter' && !e.shiftKey) {
+              const shouldSend = prefs.enterToSend || e.ctrlKey || e.metaKey;
+              if (shouldSend) {
+                e.preventDefault();
+                if (!disabled && !busyAction) onSend();
+              }
+            }
+          }}
+          rows={2}
+          aria-label={t('composer.inputAria')}
+          placeholder={
+            catalogLoaded
+              ? prefs.enterToSend
+                ? t('composer.placeholderReady')
+                : t('composer.placeholderCtrlEnter')
+              : t('composer.placeholderLoading')
           }
-        }}
-        rows={2}
-        placeholder={
-          catalogLoaded
-            ? prefs.enterToSend
-              ? t('composer.placeholderReady')
-              : t('composer.placeholderCtrlEnter')
-            : t('composer.placeholderLoading')
-        }
-        className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner placeholder:text-neutral-600 focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] focus:outline-none"
-      />
+          className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner placeholder:text-neutral-600 focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] focus:outline-none"
+        />
+      </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -148,6 +304,7 @@ export function Composer({
         >
           📎 {t('composer.attach')}
         </button>
+        {!hideSelectors && (
         <select
           className={selectClass}
           value={agentValue}
@@ -181,6 +338,8 @@ export function Composer({
             );
           })()}
         </select>
+        )}
+        {!hideSelectors && (
         <select
           className={selectClass}
           value={modelValue}
@@ -214,6 +373,7 @@ export function Composer({
             ));
           })()}
         </select>
+        )}
         <span className="flex-1" />
         {busy && (
           <button
@@ -227,7 +387,7 @@ export function Composer({
         <button
           type="button"
           onClick={onSend}
-          disabled={busyAction || (!draft.trim() && attachments.length === 0)}
+          disabled={disabled || busyAction || (!draft.trim() && attachments.length === 0)}
           className="rounded bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-900 hover:bg-white disabled:opacity-40"
         >
           {busyAction ? t('composer.sending') : t('composer.send')}

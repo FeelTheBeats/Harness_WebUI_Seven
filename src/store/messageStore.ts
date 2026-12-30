@@ -27,6 +27,8 @@ const EMPTY_VIEW: SessionMessagesView = {
 
 interface MutableView extends SessionMessagesView {
   liveByKey: Map<string, string>;
+  liveMessageSeq: Map<string, number>;
+  liveNextSeq: number;
 }
 
 class MessageStore {
@@ -46,7 +48,13 @@ class MessageStore {
   private ensure(sessionID: string): MutableView {
     let view = this.views.get(sessionID);
     if (!view) {
-      view = { ...EMPTY_VIEW, messages: [], liveByKey: new Map() };
+      view = {
+        ...EMPTY_VIEW,
+        messages: [],
+        liveByKey: new Map(),
+        liveMessageSeq: new Map(),
+        liveNextSeq: 0,
+      };
       this.views.set(sessionID, view);
     }
     return view;
@@ -80,6 +88,8 @@ class MessageStore {
     view.messages = messages;
     view.loaded = true;
     view.liveByKey.clear();
+    view.liveMessageSeq.clear();
+    view.liveNextSeq = 0;
     view.liveText = '';
     view.liveReasoning = '';
     this.publish(sessionID);
@@ -111,6 +121,10 @@ class MessageStore {
   ): void {
     const view = this.ensure(sessionID);
     const key = `${assistantMessageID}:${ordinal}:${kind}`;
+    if (!view.liveMessageSeq.has(assistantMessageID)) {
+      view.liveNextSeq += 1;
+      view.liveMessageSeq.set(assistantMessageID, view.liveNextSeq);
+    }
     view.liveByKey.set(key, (view.liveByKey.get(key) ?? '') + delta);
     this.rebuildLive(view);
     this.publish(sessionID);
@@ -124,12 +138,17 @@ class MessageStore {
     const view = this.ensure(sessionID);
     if (assistantMessageID === null) {
       view.liveByKey.clear();
+      view.liveMessageSeq.clear();
     } else {
       for (const key of [...view.liveByKey.keys()]) {
         if (key.startsWith(`${assistantMessageID}:`) && (kind === null || key.endsWith(`:${kind}`))) {
           view.liveByKey.delete(key);
         }
       }
+      const stillPresent = [...view.liveByKey.keys()].some((key) =>
+        key.startsWith(`${assistantMessageID}:`),
+      );
+      if (!stillPresent) view.liveMessageSeq.delete(assistantMessageID);
     }
     this.rebuildLive(view);
     this.publish(sessionID);
@@ -138,11 +157,23 @@ class MessageStore {
   private rebuildLive(view: MutableView): void {
     let text = '';
     let reasoning = '';
-    const keys = [...view.liveByKey.keys()].sort();
-    for (const key of keys) {
-      const value = view.liveByKey.get(key) ?? '';
-      if (key.endsWith(':text')) text += value;
-      else if (key.endsWith(':reasoning')) reasoning += value;
+    const entries = [...view.liveByKey.entries()].map(([key, value]) => {
+      const lastColon = key.lastIndexOf(':');
+      const prevColon = key.lastIndexOf(':', lastColon - 1);
+      const messageID = prevColon >= 0 ? key.slice(0, prevColon) : key;
+      const ordinal = prevColon >= 0 ? Number(key.slice(prevColon + 1, lastColon)) : 0;
+      const kind = key.slice(lastColon + 1);
+      return {
+        value,
+        kind,
+        seq: view.liveMessageSeq.get(messageID) ?? Number.MAX_SAFE_INTEGER,
+        ordinal: Number.isFinite(ordinal) ? ordinal : 0,
+      };
+    });
+    entries.sort((a, b) => a.seq - b.seq || a.ordinal - b.ordinal);
+    for (const entry of entries) {
+      if (entry.kind === 'text') text += entry.value;
+      else if (entry.kind === 'reasoning') reasoning += entry.value;
     }
     view.liveText = text;
     view.liveReasoning = reasoning;
