@@ -511,6 +511,20 @@ export function Dashboard({ cfg }: DashboardProps) {
     [focusedPaneId, layout, leaves, markSessionOpened],
   );
 
+  // Close a session by id (long-press on its card): mark closed, stop
+  // its backend execution, and unbind every pane showing it.
+  const closeSessionById = useCallback(
+    (sessionId: string) => {
+      closeSession(sessionId);
+      for (const leaf of leaves) {
+        if (leaf.sessionId === sessionId) {
+          layout.setLeafSession(leaf.id, null);
+        }
+      }
+    },
+    [closeSession, layout, leaves],
+  );
+
   const handleClosePane = useCallback(
     (paneId: string) => {
       // Closing the pane only releases the view; the session keeps running
@@ -715,7 +729,7 @@ export function Dashboard({ cfg }: DashboardProps) {
             closedSessionIds={closedSessionIds}
             currentSessionId={focusedLeaf?.sessionId ?? null}
             onOpenSession={enterSession}
-            onCloseSession={(session) => closeSession(session.id)}
+            onCloseSession={(session) => closeSessionById(session.id)}
             onCollapse={() => setSidebarOpen(false)}
           />
         ) : (
@@ -740,7 +754,7 @@ export function Dashboard({ cfg }: DashboardProps) {
                 openSessionIds={openSessionIds}
                 closedSessionIds={closedSessionIds}
                 onOpenSession={enterSession}
-                onCloseSession={(session) => closeSession(session.id)}
+                onCloseSession={(session) => closeSessionById(session.id)}
               />
             </div>
           ) : (

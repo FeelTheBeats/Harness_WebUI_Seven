@@ -21,7 +21,7 @@ import { useIsSessionUnread } from '../lib/readState';
 import { subscribeResync } from '../lib/resync';
 import { formatRelativeTime, sessionTimestamp } from '../lib/relativeTime';
 import { isClaudeSessionId, shortSessionRef } from '../lib/sessionRef';
-import { useLongPress } from '../hooks/useLongPress';
+import { LongPressCloseButton } from './LongPressCloseButton';
 import {
   ALL_AGENTS,
   agentFilterLabel,
@@ -83,7 +83,6 @@ function SidebarCard({
   const bookmark = useSessionBookmark(session.id);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
-  const { longPressProps } = useLongPress(() => onClose(session));
   const rootRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (highlighted) rootRef.current?.scrollIntoView({ block: 'nearest' });
@@ -133,7 +132,6 @@ function SidebarCard({
     >
       <button
         type="button"
-        {...longPressProps}
         onClick={() => onOpen(session)}
         className="block w-full px-2.5 py-2 pr-20 text-left"
       >
@@ -197,16 +195,12 @@ function SidebarCard({
           >
             ↗
           </button>
-          <button
-            type="button"
-            data-testid="sidebar-close-session"
-            aria-label={t('board.closeSession')}
-            title={t('board.closeSessionHint')}
-            onClick={() => onClose(session)}
+          <LongPressCloseButton
+            testId="sidebar-close-session"
+            title={t('pane.closeSessionLongPress')}
+            onLongPress={() => onClose(session)}
             className="rounded px-1 text-xs leading-none text-neutral-500 hover:text-red-300"
-          >
-            ✕
-          </button>
+          />
           <button
             type="button"
             data-testid="sidebar-note-btn"

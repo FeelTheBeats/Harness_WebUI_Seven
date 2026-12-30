@@ -16,7 +16,7 @@ import {
   isClaudeAgentRunning,
   type UnifiedSessionInfo,
 } from '../lib/claudeAdapter';
-import { useLongPress } from '../hooks/useLongPress';
+import { LongPressCloseButton } from './LongPressCloseButton';
 import { directoryBaseName } from '../lib/cdPath';
 import type { ServerConfig } from '../lib/connection';
 import { useLanguage } from '../lib/LanguageContext';
@@ -85,9 +85,6 @@ function SessionCard({
   const unread = useIsSessionUnread(session.id);
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
-  const { longPressProps } = useLongPress(() => onCloseSession(session), {
-    ignoreInteractive: true,
-  });
   const isClaude = isClaudeSessionId(session.id);
   const claudeInfo = isClaude ? claudeStatusInfo((session as UnifiedSessionInfo).claude) : null;
   const isBusy = isClaude && claudeInfo
@@ -113,7 +110,6 @@ function SessionCard({
 
   return (
     <div
-      {...longPressProps}
       className={`relative min-w-0 overflow-hidden rounded-2xl border bg-gradient-to-b from-neutral-900 to-neutral-950 shadow-lg transition-all duration-200 hover:-translate-y-0.5 hover:shadow-2xl ${
         bookmark.favorite ? 'border-amber-700/60' : 'border-neutral-700'
       }`}
@@ -198,19 +194,12 @@ function SessionCard({
           >
             ↗
           </button>
-          <button
-            type="button"
-            data-testid="session-close"
-            aria-label={t('board.closeSession')}
-            title={t('board.closeSessionHint')}
-            onClick={(event) => {
-              event.stopPropagation();
-              onCloseSession(session);
-            }}
+          <LongPressCloseButton
+            testId="session-close"
+            title={t('pane.closeSessionLongPress')}
+            onLongPress={() => onCloseSession(session)}
             className="shrink-0 rounded-full border border-red-900/70 px-2 py-1 text-[11px] leading-none text-red-400 hover:bg-red-950/50 hover:text-red-200"
-          >
-            ✕
-          </button>
+          />
         </span>
       </div>
 
