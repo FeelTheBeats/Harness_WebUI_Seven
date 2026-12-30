@@ -430,11 +430,13 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
       list.push(claudeSession);
       merged.set(dir, list);
     }
+    const showPinned = scope === 'history' && !favOnly && !query;
     return [...merged.entries()]
       .map(([directory, allSessions]) => {
         let sessions = scope === 'live' ? allSessions.filter(isLive) : allSessions;
         sessions = sessions.filter((s) => matchesAgentFilter(s, agentFilter));
         if (favOnly) sessions = sessions.filter((s) => favSet.has(s.id));
+        if (showPinned) sessions = sessions.filter((s) => !favSet.has(s.id));
         if (query) {
           sessions = sessions.filter((session) => {
             const haystack = [
@@ -475,7 +477,35 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
     agentFilter,
   ]);
 
-  const hasVisibleSessions = filteredGroups.length > 0;
+  // History scope: favorited sessions pin to a dedicated section above
+  // the directory groups (and are removed from their groups below).
+  const pinnedFavorites = useMemo(() => {
+    if (scope !== 'history' || favOnly || search.trim()) return [];
+    const favSet = new Set(favoriteIds);
+    if (favSet.size === 0) return [];
+    const merged = new Map<string, SessionInfo[]>();
+    for (const group of groups) merged.set(group.directory, [...group.sessions]);
+    for (const claudeSession of claudeSessions) {
+      const dir = claudeSession.location?.directory || '';
+      const list = merged.get(dir) ?? [];
+      list.push(claudeSession);
+      merged.set(dir, list);
+    }
+    const seen = new Set<string>();
+    const out: Array<{ session: SessionInfo; directory: string }> = [];
+    for (const [directory, list] of merged) {
+      for (const session of list) {
+        if (!favSet.has(session.id) || seen.has(session.id)) continue;
+        if (!matchesAgentFilter(session, agentFilter)) continue;
+        seen.add(session.id);
+        out.push({ session, directory });
+      }
+    }
+    out.sort((a, b) => sessionTimestamp(b.session) - sessionTimestamp(a.session));
+    return out;
+  }, [scope, favOnly, search, favoriteIds, groups, claudeSessions, agentFilter]);
+
+  const hasVisibleSessions = filteredGroups.length > 0 || pinnedFavorites.length > 0;
 
   return (
     <section data-testid="board-mode" className="min-w-0 space-y-4">
@@ -602,6 +632,31 @@ export function BoardMode({ cfg, additionalDirectories, openSessionIds, closedSe
         <p className="text-sm text-neutral-500">
           {favOnly ? t('board.noFavorites') : scope === 'live' ? t('board.noLive') : t('board.noSessions')}
         </p>
+      )}
+
+      {!loading && !error && pinnedFavorites.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 className="truncate text-sm font-semibold tracking-tight text-amber-300">
+              ★ {t('board.favorites')}
+            </h3>
+            <span className="shrink-0 rounded-full bg-neutral-900 px-2 py-0.5 text-[11px] text-neutral-400">
+              ({pinnedFavorites.length})
+            </span>
+          </div>
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {pinnedFavorites.map(({ session, directory }) => (
+              <SessionCard
+                key={session.id}
+                session={session}
+                directory={directory}
+                showOpenBadge={openSessionIds?.has(session.id) ?? false}
+                onOpenSession={onOpenSession}
+                onCloseSession={onCloseSession}
+              />
+            ))}
+          </div>
+        </section>
       )}
 
       {!loading &&

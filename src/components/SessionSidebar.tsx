@@ -32,7 +32,7 @@ import {
 } from '../lib/sessionFilter';
 import { isForkTitle, openStandaloneWindow, readSecondaryIds } from './chat/ChatPane';
 import { useClaudeSnapshot } from '../store/claudeStore';
-import { sessionBookmarks, useSessionBookmark } from '../store/sessionBookmarks';
+import { sessionBookmarks, useFavoriteSessionIds, useSessionBookmark } from '../store/sessionBookmarks';
 import { useBusySessionIds, useSessionMeta } from '../store/sessionStore';
 
 export interface SessionSidebarProps {
@@ -133,7 +133,7 @@ function SidebarCard({
       <button
         type="button"
         onClick={() => onOpen(session)}
-        className="block w-full px-2.5 py-2 pr-20 text-left"
+        className="block w-full px-2.5 py-2 pr-24 text-left"
       >
         <span className="flex items-start gap-1.5">
           <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${dotClass}`} />
@@ -185,6 +185,18 @@ function SidebarCard({
 
       {!editing && (
         <div className="absolute bottom-2 right-2 flex items-center gap-0.5">
+          <button
+            type="button"
+            data-testid="sidebar-fav-btn"
+            aria-label={bookmark.favorite ? t('browser.unfavorite') : t('browser.favorite')}
+            title={bookmark.favorite ? t('browser.unfavorite') : t('browser.favorite')}
+            onClick={() => sessionBookmarks.toggleFavorite(session.id)}
+            className={`rounded px-1 text-xs leading-none ${
+              bookmark.favorite ? 'text-amber-400' : 'text-neutral-500 hover:text-amber-300'
+            }`}
+          >
+            {bookmark.favorite ? '★' : '☆'}
+          </button>
           <button
             type="button"
             data-testid="sidebar-open-external"
@@ -415,13 +427,17 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
     [combinedSessions, extraSessions],
   );
 
-  const historyList = useMemo(
-    () =>
-      combinedSessions.filter(
-        (session) => matchesAgentFilter(session, agentFilter) && matchesQuery(session),
-      ),
-    [combinedSessions, matchesQuery, agentFilter],
-  );
+  const favoriteIds = useFavoriteSessionIds();
+  const historyList = useMemo(() => {
+    const favSet = new Set(favoriteIds);
+    return combinedSessions
+      .filter((session) => matchesAgentFilter(session, agentFilter) && matchesQuery(session))
+      .sort(
+        (a, b) =>
+          Number(favSet.has(b.id)) - Number(favSet.has(a.id)) ||
+          sessionTimestamp(b) - sessionTimestamp(a),
+      );
+  }, [combinedSessions, matchesQuery, agentFilter, favoriteIds]);
 
   // Live membership: running now, open in a pane (kept while open, even
   // when idle), or launched/active within the recent window.
