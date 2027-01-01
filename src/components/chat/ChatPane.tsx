@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { describeError } from '../../api/errors';
 import {
+  findExistingSideFork,
   forkSession,
   getSession,
   injectSyntheticMessage,
@@ -27,6 +28,7 @@ import type { PaneLeaf } from '../../store/paneLayoutStore';
 import { sessionStore } from '../../store/sessionStore';
 import { useClaudeAgent } from '../../store/claudeStore';
 import { Composer } from './Composer';
+import { FormBar } from './FormBar';
 import { MessageList } from './MessageList';
 import { PermissionBar } from './PermissionBar';
 import { SessionBrowser, type SessionBrowserHandle } from './SessionBrowser';
@@ -143,6 +145,45 @@ function rememberSecondaryId(id: string): void {
   }
 }
 
+// Side-chat bindings are keyed by the MAIN session id only. They used to
+// be keyed by `<paneId>.<mainId>`, so any pane recreation (close + split,
+// standalone window, layout reset) orphaned the binding and opening the
+// sub-window forked a brand-new empty session instead of restoring the
+// existing one. Legacy pane-keyed entries are migrated on first use.
+function secondaryStorageKey(mainId: string | null): string {
+  return `seven.secondary.${mainId ?? 'new'}`;
+}
+
+function secondaryAtStorageKey(mainId: string | null): string {
+  return `seven.secondaryAt.${mainId ?? 'new'}`;
+}
+
+function secondaryOpenStorageKey(mainId: string | null): string {
+  return `seven.secondaryOpen.${mainId ?? 'new'}`;
+}
+
+/** Copy a legacy `seven.<kind>.<paneId>.<mainId>` entry to the main-keyed slot. */
+function migrateLegacySecondaryEntry(kind: 'secondary' | 'secondaryAt', mainId: string): void {
+  const newKey = kind === 'secondary' ? secondaryStorageKey(mainId) : secondaryAtStorageKey(mainId);
+  try {
+    if (localStorage.getItem(newKey)) return;
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      const parts = key.split('.');
+      if (parts.length === 4 && parts[0] === 'seven' && parts[1] === kind && parts[3] === mainId) {
+        const value = localStorage.getItem(key);
+        if (value) {
+          localStorage.setItem(newKey, value);
+          return;
+        }
+      }
+    }
+  } catch {
+    // storage unavailable — binding stays in-memory only
+  }
+}
+
 export function ChatPane({
   cfg,
   pane,
@@ -229,10 +270,11 @@ export function ChatPane({
   // ---- Secondary side conversation: an independent session (a fork of
   // the main conversation) opened in its own pane beside this one, so
   // quick questions can be asked while the main session is still running.
-  // Keyed by main session id so each conversation keeps its own secondary.
+  // Keyed by main session id so each conversation keeps its own secondary
+  // across pane recreations and session switches.
   const [secondarySessionId, setSecondarySessionId] = useState<string | null>(() => {
     try {
-      return localStorage.getItem(`seven.secondary.${pane.id}.${pane.sessionId ?? 'new'}`);
+      return localStorage.getItem(secondaryStorageKey(pane.sessionId));
     } catch {
       return null;
     }
@@ -240,18 +282,38 @@ export function ChatPane({
   const secondaryCreatingRef = useRef(false);
   const [secondaryOpen, setSecondaryOpen] = useState(false);
   const secondaryTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  // Latest main session id for async completions (fork/adopt) that must
+  // not clobber the display state of a newer main session.
+  const mainSessionIdRef = useRef(pane.sessionId);
+  useEffect(() => {
+    mainSessionIdRef.current = pane.sessionId;
+  }, [pane.sessionId]);
+  const persistSecondaryMapping = useCallback((id: string | null, mainId: string | null) => {
+    try {
+      const key = secondaryStorageKey(mainId);
+      if (id) localStorage.setItem(key, id);
+      else localStorage.removeItem(key);
+    } catch {
+      // storage unavailable — secondary stays in-memory only
+    }
+  }, []);
   const setSecondaryPersisted = useCallback(
     (id: string | null, mainId: string | null) => {
+      persistSecondaryMapping(id, mainId);
       setSecondarySessionId(id);
+    },
+    [persistSecondaryMapping],
+  );
+  const setSecondaryOpenPersisted = useCallback(
+    (open: boolean) => {
+      setSecondaryOpen(open);
       try {
-        const key = `seven.secondary.${pane.id}.${mainId ?? 'new'}`;
-        if (id) localStorage.setItem(key, id);
-        else localStorage.removeItem(key);
+        localStorage.setItem(secondaryOpenStorageKey(pane.sessionId), open ? '1' : '0');
       } catch {
-        // storage unavailable — secondary stays in-memory only
+        // storage unavailable — open state stays in-memory only
       }
     },
-    [pane.id],
+    [pane.sessionId],
   );
 
   const secondaryChat = useChatSession({
@@ -273,9 +335,7 @@ export function ChatPane({
   // was created are shown. Cutoff = fork session's creation time.
   const [secondaryCutoff, setSecondaryCutoff] = useState<number | null>(() => {
     try {
-      const raw = localStorage.getItem(
-        `seven.secondaryAt.${pane.id}.${pane.sessionId ?? 'new'}`,
-      );
+      const raw = localStorage.getItem(secondaryAtStorageKey(pane.sessionId));
       const parsed = raw ? Number(raw) : NaN;
       return Number.isFinite(parsed) ? parsed : null;
     } catch {
@@ -357,7 +417,7 @@ export function ChatPane({
         setSecondaryCutoff(info.time.created);
         try {
           localStorage.setItem(
-            `seven.secondaryAt.${pane.id}.${mainKey ?? 'new'}`,
+            secondaryAtStorageKey(mainKey),
             String(info.time.created),
           );
         } catch {
@@ -389,17 +449,24 @@ export function ChatPane({
     secondaryChat.selectModel,
   ]);
 
-  // Load (or migrate from the unbound slot) the secondary belonging to
-  // the currently bound main session whenever it changes.
+  // Load (or migrate from legacy pane-keyed / unbound slots) the
+  // secondary belonging to the currently bound main session whenever it
+  // changes — including whether its sub-window was left open, so
+  // switching away and back restores the exact same side conversation.
   useEffect(() => {
+    const mainId = pane.sessionId;
+    if (mainId) {
+      migrateLegacySecondaryEntry('secondary', mainId);
+      migrateLegacySecondaryEntry('secondaryAt', mainId);
+    }
     let stored: string | null = null;
     try {
-      stored = localStorage.getItem(`seven.secondary.${pane.id}.${pane.sessionId ?? 'new'}`);
-      if (!stored && pane.sessionId) {
-        stored = localStorage.getItem(`seven.secondary.${pane.id}.new`);
+      stored = localStorage.getItem(secondaryStorageKey(mainId));
+      if (!stored && mainId) {
+        stored = localStorage.getItem(secondaryStorageKey(null));
         if (stored) {
-          localStorage.setItem(`seven.secondary.${pane.id}.${pane.sessionId}`, stored);
-          localStorage.removeItem(`seven.secondary.${pane.id}.new`);
+          localStorage.setItem(secondaryStorageKey(mainId), stored);
+          localStorage.removeItem(secondaryStorageKey(null));
         }
       }
     } catch {
@@ -407,15 +474,20 @@ export function ChatPane({
     }
     setSecondarySessionId((prev) => (prev === stored ? prev : stored));
     try {
-      const rawCutoff = localStorage.getItem(
-        `seven.secondaryAt.${pane.id}.${pane.sessionId ?? 'new'}`,
-      );
+      const rawCutoff = localStorage.getItem(secondaryAtStorageKey(mainId));
       const parsedCutoff = rawCutoff ? Number(rawCutoff) : NaN;
       setSecondaryCutoff(Number.isFinite(parsedCutoff) ? parsedCutoff : null);
     } catch {
       setSecondaryCutoff(null);
     }
-  }, [pane.id, pane.sessionId]);
+    if (mainId) {
+      try {
+        setSecondaryOpen(localStorage.getItem(secondaryOpenStorageKey(mainId)) === '1');
+      } catch {
+        // storage unavailable — keep current in-memory open state
+      }
+    }
+  }, [pane.sessionId]);
 
   // This pane itself is a side-chat fork: it does not offer another one.
   const [isSecondaryPane, setIsSecondaryPane] = useState(false);
@@ -423,34 +495,65 @@ export function ChatPane({
     setIsSecondaryPane(!!pane.sessionId && readSecondaryIds().includes(pane.sessionId));
   }, [pane.sessionId]);
 
-  // First open with a bound main session: fork it as the secondary.
+  // Resolve the secondary for the bound main session on panel open:
+  // - no stored fork → adopt a proven side fork from the server if one
+  //   exists (recovers bindings lost before main-keyed storage), else
+  //   fork a fresh one;
+  // - stored fork without any Side-chat history (e.g. an orphaned empty
+  //   fork left behind by the old pane-keyed storage) → adopt the
+  //   proven fork instead when one exists.
+  // Validated once per (main, fork) binding; the tick re-runs the check
+  // after an async attempt settles for a session switched away from.
+  const secondaryValidatedRef = useRef<string | null>(null);
+  const [secondaryCreateTick, setSecondaryCreateTick] = useState(0);
   useEffect(() => {
-    if (!secondaryOpen || !pane.sessionId || secondarySessionId || secondaryCreatingRef.current) return;
+    if (!secondaryOpen || !pane.sessionId || secondaryCreatingRef.current) return;
+    const currentForkId = secondarySessionId;
+    if (secondaryValidatedRef.current === `${pane.sessionId}:${currentForkId ?? 'none'}`) return;
     secondaryCreatingRef.current = true;
     const mainId = pane.sessionId;
-    void forkSession(cfg, mainId)
+    void (async () => {
+      const proven = await findExistingSideFork(cfg, mainId).catch(() => null);
+      if (proven) return proven.id === currentForkId ? null : proven;
+      if (!currentForkId) return forkSession(cfg, mainId);
+      return null;
+    })()
       .then((forked) => {
+        if (!forked) {
+          if (currentForkId) secondaryValidatedRef.current = `${mainId}:${currentForkId}`;
+          return;
+        }
         sessionStore.setInfo(forked);
         rememberSecondaryId(forked.id);
-        setSecondaryPersisted(forked.id, mainId);
+        persistSecondaryMapping(forked.id, mainId);
         if (forked.time?.created) {
-          setSecondaryCutoff(forked.time.created);
           try {
-            localStorage.setItem(
-              `seven.secondaryAt.${pane.id}.${mainId ?? 'new'}`,
-              String(forked.time.created),
-            );
+            localStorage.setItem(secondaryAtStorageKey(mainId), String(forked.time.created));
           } catch {
             // storage unavailable — cutoff stays in-memory only
           }
         }
+        secondaryValidatedRef.current = `${mainId}:${forked.id}`;
+        // Only drive the display state when the user is still on the
+        // main session this fork belongs to; a switch mid-flight must
+        // not rebind the panel to the stale fork.
+        if (mainSessionIdRef.current === mainId) {
+          setSecondarySessionId(forked.id);
+          if (forked.time?.created) setSecondaryCutoff(forked.time.created);
+        }
       })
-      .catch((err) => appendTerm('err', describeError(err).title))
+      .catch((err) => {
+        // Mark attempted so a permanently failing create/adopt does not
+        // retry-loop via the tick; toggling the panel retries next mount.
+        secondaryValidatedRef.current = `${mainId}:${currentForkId ?? 'none'}`;
+        appendTerm('err', describeError(err).title);
+      })
       .finally(() => {
         secondaryCreatingRef.current = false;
+        setSecondaryCreateTick((tick) => tick + 1);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [secondaryOpen, pane.sessionId, secondarySessionId, cfg, setSecondaryPersisted]);
+  }, [secondaryOpen, pane.sessionId, secondarySessionId, cfg, persistSecondaryMapping, secondaryCreateTick]);
 
   // Land the cursor in the secondary composer when the sub-window opens.
   useEffect(() => {
@@ -813,7 +916,7 @@ export function ChatPane({
             <button
               type="button"
               data-testid="pane-sub-id"
-              onClick={() => setSecondaryOpen(true)}
+              onClick={() => setSecondaryOpenPersisted(true)}
               title={secondarySessionId}
               aria-label={t('pane.secondary')}
               className="shrink-0 max-w-44 truncate rounded border border-neutral-800 bg-neutral-900/70 px-1.5 py-0.5 font-mono text-[10px] text-emerald-400/80 hover:text-emerald-300"
@@ -869,7 +972,7 @@ export function ChatPane({
                   appendTerm('out', t('pane.popoutExists'));
                   return;
                 }
-                setSecondaryOpen((v) => !v);
+                setSecondaryOpenPersisted(!secondaryOpen);
               }}
               title={sidePopout ? t('pane.popoutExists') : t('pane.secondaryTitle')}
             >
@@ -1078,6 +1181,7 @@ export function ChatPane({
             />
           </div>
           <PermissionBar pending={chat.pendingPermissions} onReply={chat.replyPermission} />
+          <FormBar pending={chat.pendingForms} onReply={chat.replyForm} onCancel={chat.cancelForm} />
         </div>
 
         {secondaryOpen && !isClaude && !sidePopout && (
@@ -1126,7 +1230,7 @@ export function ChatPane({
                 )}
                 <button
                   type="button"
-                  onClick={() => setSecondaryOpen(false)}
+                  onClick={() => setSecondaryOpenPersisted(false)}
                   title={t('settings.close')}
                   aria-label={t('settings.close')}
                   className="shrink-0 rounded border border-neutral-700 px-1.5 py-0.5 text-[10px] text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
@@ -1149,6 +1253,7 @@ export function ChatPane({
               />
             </div>
             <PermissionBar pending={secondaryChat.pendingPermissions} onReply={secondaryChat.replyPermission} />
+            <FormBar pending={secondaryChat.pendingForms} onReply={secondaryChat.replyForm} onCancel={secondaryChat.cancelForm} />
             {/* Minimal sub-window input: no selectors or chrome — agent and
                 model are inherited from the main session, Enter sends. */}
             <div className="border-t border-neutral-800 px-3 py-2">

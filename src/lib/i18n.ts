@@ -122,6 +122,14 @@ const en = {
   'permission.required': 'Permission required:',
   'inbox.title': 'Needs your approval ({count})',
 
+  // agent forms (the blocking `question` tool)
+  'form.submit': 'Submit answers',
+  'form.cancel': 'Cancel',
+  'form.customPlaceholder': 'Type your own answer…',
+  'form.addCustom': 'Add',
+  'form.requiredHint': 'This question needs an answer before submitting.',
+  'messages.questionWaiting': 'Answer the question below to continue.',
+
   // composer
   'composer.placeholderReady': 'Message… (Enter send · /cd <path> · Ctrl+L directory)',
   'composer.placeholderCtrlEnter': 'Message… (Ctrl+Enter send · /cd <path> · Ctrl+L directory)',
@@ -544,6 +552,13 @@ const cn: Record<TranslationKey, string> = {
   'permission.reject': '拒绝',
   'permission.required': '需要授权：',
   'inbox.title': '待你批准（{count}）',
+
+  'form.submit': '提交回答',
+  'form.cancel': '取消',
+  'form.customPlaceholder': '输入自定义回答…',
+  'form.addCustom': '添加',
+  'form.requiredHint': '请先回答这个问题再提交。',
+  'messages.questionWaiting': '请在下方回答问题，提交后继续。',
 
   'composer.placeholderReady': '消息…（回车发送 · /cd <路径> · Ctrl+L 目录）',
   'composer.placeholderCtrlEnter': '消息…（Ctrl+回车发送 · /cd <路径> · Ctrl+L 目录）',

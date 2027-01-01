@@ -120,6 +120,9 @@ function ToolCard({ item }: { item: Extract<SessionMessageAssistant['content'][n
           {truncate(inputText, 1200, t)}
         </pre>
       )}
+      {item.name === 'question' && state.status === 'running' && (
+        <p className="mt-1 text-[11px] text-amber-300">{t('messages.questionWaiting')}</p>
+      )}
       {state.status === 'completed' &&
         state.content.map((part, i) =>
           part.type === 'text' ? (

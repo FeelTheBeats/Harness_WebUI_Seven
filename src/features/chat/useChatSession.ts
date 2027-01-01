@@ -24,11 +24,13 @@ import {
   switchSessionModel,
 } from '../../api/sessions';
 import { listPendingPermissions, replyToPermission, type PermissionDecision } from '../../api/permissions';
+import { cancelForm, listSessionForms, replyToForm, type FormAnswerInput } from '../../api/forms';
 import { listOpenCodeComposerCatalog, type ComposerCatalogItem } from '../../api/skills';
 import type { ServerConfig } from '../../lib/connection';
 import { translateStored } from '../../lib/i18n';
 import { isLongText, longTextToAttachment } from '../../lib/longText';
 import { rewriteSlashSkills } from '../../lib/slashPrompt';
+import { formStore, useSessionForms } from '../../store/formStore';
 import { messageStore, useSessionMessages } from '../../store/messageStore';
 import { permissionStore, usePendingPermissions } from '../../store/permissionStore';
 import { sessionStore, useSessionMeta } from '../../store/sessionStore';
@@ -87,6 +89,7 @@ export function useChatSession({
   const view = useSessionMessages(effectiveSessionId);
   const meta = useSessionMeta(effectiveSessionId);
   const pendingPermissions = usePendingPermissions(effectiveSessionId);
+  const pendingForms = useSessionForms(effectiveSessionId);
 
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
@@ -214,6 +217,12 @@ export function useChatSession({
       } catch {
         // permission snapshot is best-effort; SSE asked events still arrive
       }
+      try {
+        const forms = await listSessionForms(cfg, sessionId);
+        if (!cancelled) formStore.setForSession(sessionId, forms);
+      } catch {
+        // form snapshot is best-effort; SSE form.created still arrives
+      }
     })();
     return () => {
       cancelled = true;
@@ -229,6 +238,9 @@ export function useChatSession({
       void syncMessages();
       void listPendingPermissions(cfg, sessionId)
         .then((pending) => permissionStore.setForSession(sessionId, pending))
+        .catch(() => undefined);
+      void listSessionForms(cfg, sessionId)
+        .then((forms) => formStore.setForSession(sessionId, forms))
         .catch(() => undefined);
     }, 150);
     return () => clearTimeout(timer);
@@ -460,6 +472,32 @@ export function useChatSession({
     [cfg, enabled, sessionId],
   );
 
+  const replyForm = useCallback(
+    async (formID: string, answer: FormAnswerInput) => {
+      if (!enabled || !sessionId) return;
+      try {
+        await replyToForm(cfg, sessionId, formID, answer);
+        formStore.applySettled(sessionId, formID);
+      } catch (err) {
+        setActionError(describeError(err));
+      }
+    },
+    [cfg, enabled, sessionId],
+  );
+
+  const cancelPendingForm = useCallback(
+    async (formID: string) => {
+      if (!enabled || !sessionId) return;
+      try {
+        await cancelForm(cfg, sessionId, formID);
+        formStore.applySettled(sessionId, formID);
+      } catch (err) {
+        setActionError(describeError(err));
+      }
+    },
+    [cfg, enabled, sessionId],
+  );
+
   const detachSession = useCallback(() => {
     onSessionChange(paneId, null);
   }, [onSessionChange, paneId]);
@@ -514,6 +552,9 @@ export function useChatSession({
     createSessionHere,
     pendingPermissions,
     replyPermission,
+    pendingForms,
+    replyForm,
+    cancelForm: cancelPendingForm,
     actionError,
     busyAction,
     syncMessages,

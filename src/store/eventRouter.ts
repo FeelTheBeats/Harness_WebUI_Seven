@@ -4,9 +4,10 @@
 // directly — they bump needsSync and the owning pane re-pulls message.list
 // (authoritative), which also heals any missed ephemeral deltas.
 
-import type { OpenCodeEvent, PermissionRequest } from '@opencode/client/promise';
+import type { FormInfo, OpenCodeEvent, PermissionRequest } from '@opencode/client/promise';
 
 import { sessionIdOfEvent } from '../api/events';
+import { formStore } from './formStore';
 import { messageStore } from './messageStore';
 import { permissionStore } from './permissionStore';
 import { sessionStore } from './sessionStore';
@@ -82,6 +83,25 @@ export function applyServerEvent(event: OpenCodeEvent): void {
       }
       return;
     }
+    case 'form.created': {
+      // data.form carries the full FormInfo (incl. sessionID); the
+      // top-level data.sessionID is absent on this event.
+      const form = (data as unknown as { form?: FormInfo }).form;
+      if (form) {
+        formStore.applyCreated(form);
+        sessionStore.setPhase(form.sessionID, { kind: 'waiting' });
+      }
+      return;
+    }
+    case 'form.replied':
+    case 'form.cancelled': {
+      const sid = data.sessionID ?? sessionID;
+      if (sid && data.id) {
+        formStore.applySettled(sid, data.id);
+        sessionStore.setPhase(sid, { kind: 'waiting' });
+      }
+      return;
+    }
     case 'session.status': {
       if (!sessionID) return;
       const statusType = data.status?.type;
@@ -116,6 +136,7 @@ export function applyServerEvent(event: OpenCodeEvent): void {
       if (!sessionID) return;
       sessionStore.markDeleted(sessionID);
       permissionStore.clearSession(sessionID);
+      formStore.clearSession(sessionID);
       messageStore.clearSession(sessionID);
       return;
     }
