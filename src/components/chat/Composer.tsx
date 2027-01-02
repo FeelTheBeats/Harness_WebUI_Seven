@@ -7,7 +7,9 @@ import type { AgentInfo, ModelInfo } from '@opencode/client/promise';
 
 import type { PendingAttachment } from '../../features/chat/useChatSession';
 import { useLanguage } from '../../lib/LanguageContext';
+import { modelKeyOf, selectableModels } from '../../lib/modelCatalog';
 import { usePreferences } from '../../lib/preferences';
+import { favoriteModelsStore, useFavoriteModelKeys } from '../../store/favoriteModels';
 
 interface ComposerProps {
   draft: string;
@@ -94,6 +96,25 @@ export function Composer({
   const menuOpen =
     slashMatch != null && !dismissed && (skills !== undefined || skillsLoading === true);
   const activeSafe = ordered.length === 0 ? 0 : Math.min(activeIndex, ordered.length - 1);
+
+  const favoriteKeys = useFavoriteModelKeys();
+  const availableModels = selectableModels(models);
+  const modelByKey = new Map(availableModels.map((model) => [modelKeyOf(model), model]));
+  const favoriteModels = favoriteKeys
+    .map((key) => modelByKey.get(key))
+    .filter((model): model is ModelInfo => model !== undefined);
+  const favoriteSet = new Set(favoriteModels.map((model) => modelKeyOf(model)));
+  const remainingModels = availableModels.filter((model) => !favoriteSet.has(modelKeyOf(model)));
+  const selectedModel = availableModels.find((model) => modelKeyOf(model) === modelValue);
+  const selectedIsFavorite = modelValue !== '' && favoriteKeys.includes(modelValue);
+  const modelOption = (model: ModelInfo) => {
+    const key = modelKeyOf(model);
+    return (
+      <option key={key} value={key}>
+        {model.name || model.modelID}
+      </option>
+    );
+  };
 
   function addFilesFromList(list: FileList | null) {
     if (list && list.length > 0) onAddFiles(Array.from(list));
@@ -340,39 +361,59 @@ export function Composer({
         </select>
         )}
         {!hideSelectors && (
-        <select
-          className={selectClass}
-          value={modelValue}
-          onChange={(e) => onModelChange(e.target.value)}
-          aria-label={t('composer.model')}
-          title={t('composer.modelTitle')}
-        >
-          {models.length === 0 && <option value="">{t('composer.modelPlaceholder')}</option>}
-          {modelValue &&
-            !models.some((m) => `${m.providerID}/${m.modelID}` === modelValue) && (
-              <option value={modelValue}>{modelValue}</option>
+        <div className="flex items-center gap-1">
+          <select
+            className={selectClass}
+            value={modelValue}
+            onChange={(e) => onModelChange(e.target.value)}
+            aria-label={t('composer.model')}
+            title={t('composer.modelTitle')}
+          >
+            {availableModels.length === 0 && <option value="">{t('composer.modelPlaceholder')}</option>}
+            {modelValue && !selectedModel && (
+              <option value={modelValue}>
+                {models.find((m) => modelKeyOf(m) === modelValue)?.name || modelValue}
+              </option>
             )}
-          {(() => {
-            const byProvider = new Map<string, ModelInfo[]>();
-            for (const model of models) {
-              const list = byProvider.get(model.providerID) ?? [];
-              list.push(model);
-              byProvider.set(model.providerID, list);
-            }
-            return [...byProvider.entries()].map(([providerID, list]) => (
-              <optgroup key={providerID} label={providerID}>
-                {list.map((model) => {
-                  const key = `${model.providerID}/${model.modelID}`;
-                  return (
-                    <option key={key} value={key}>
-                      {model.name || model.modelID}
-                    </option>
-                  );
-                })}
+            {favoriteModels.length > 0 && (
+              <optgroup label={t('composer.favoriteModelsGroup')}>
+                {favoriteModels.map(modelOption)}
               </optgroup>
-            ));
-          })()}
-        </select>
+            )}
+            {(() => {
+              const byProvider = new Map<string, ModelInfo[]>();
+              for (const model of remainingModels) {
+                const list = byProvider.get(model.providerID) ?? [];
+                list.push(model);
+                byProvider.set(model.providerID, list);
+              }
+              return [...byProvider.entries()].map(([providerID, list]) => (
+                <optgroup key={providerID} label={providerID}>
+                  {list.map(modelOption)}
+                </optgroup>
+              ));
+            })()}
+          </select>
+          {modelValue && (selectedModel || selectedIsFavorite) && (
+            <button
+              type="button"
+              data-testid="model-favorite"
+              aria-pressed={selectedIsFavorite}
+              aria-label={selectedIsFavorite ? t('composer.unfavoriteModel') : t('composer.favoriteModel')}
+              title={
+                selectedIsFavorite
+                  ? t('composer.unfavoriteModelTitle')
+                  : t('composer.favoriteModelTitle')
+              }
+              onClick={() => favoriteModelsStore.toggle(modelValue)}
+              className={`shrink-0 rounded border border-neutral-700 bg-neutral-900 px-1.5 py-1 text-xs leading-none hover:bg-neutral-800 ${
+                selectedIsFavorite ? 'text-amber-400' : 'text-neutral-400 hover:text-amber-300'
+              }`}
+            >
+              {selectedIsFavorite ? '★' : '☆'}
+            </button>
+          )}
+        </div>
         )}
         <span className="flex-1" />
         {busy && (

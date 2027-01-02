@@ -29,6 +29,7 @@ import { listOpenCodeComposerCatalog, type ComposerCatalogItem } from '../../api
 import type { ServerConfig } from '../../lib/connection';
 import { translateStored } from '../../lib/i18n';
 import { isLongText, longTextToAttachment } from '../../lib/longText';
+import { selectableModels } from '../../lib/modelCatalog';
 import { rewriteSlashSkills } from '../../lib/slashPrompt';
 import { formStore, useSessionForms } from '../../store/formStore';
 import { messageStore, useSessionMessages } from '../../store/messageStore';
@@ -71,6 +72,26 @@ function modelKey(model: { providerID: string; modelID: string }): string {
   return `${model.providerID}/${model.modelID}`;
 }
 
+// Unbound panes (no session yet) have nowhere server-side to keep the
+// agent/model pick: persist per pane like the draft so a refresh keeps it.
+function readPaneSelection(kind: 'agent' | 'model', paneId: string): string {
+  try {
+    return localStorage.getItem(`seven.${kind}.pane.${paneId}`) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function persistPaneSelection(kind: 'agent' | 'model', paneId: string, value: string): void {
+  try {
+    const key = `seven.${kind}.pane.${paneId}`;
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // storage unavailable — selection stays in-memory only
+  }
+}
+
 function modelRefFromKey(key: string): ModelRef | null {
   const slash = key.indexOf('/');
   if (slash <= 0) return null;
@@ -95,16 +116,18 @@ export function useChatSession({
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [catalogLoaded, setCatalogLoaded] = useState(false);
-  const [selectedAgent, setSelectedAgent] = useState<string>('');
-  const [selectedModelKey, setSelectedModelKey] = useState<string>('');
+  const restoredAgent = sessionId ? '' : readPaneSelection('agent', paneId);
+  const restoredModel = sessionId ? '' : readPaneSelection('model', paneId);
+  const [selectedAgent, setSelectedAgent] = useState<string>(restoredAgent);
+  const [selectedModelKey, setSelectedModelKey] = useState<string>(restoredModel);
   const [actionError, setActionError] = useState<DisplayError | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [composerSkills, setComposerSkills] = useState<ComposerCatalogItem[]>([]);
 
   // Sentinel distinct from any sessionId (including null for unbound panes):
   // "user picked manually" must not collide with "no session yet".
-  const agentTouchedForRef = useRef<string>(UNTOUCHED);
-  const modelTouchedForRef = useRef<string>(UNTOUCHED);
+  const agentTouchedForRef = useRef<string>(restoredAgent ? NEW_SESSION_TOUCH : UNTOUCHED);
+  const modelTouchedForRef = useRef<string>(restoredModel ? NEW_SESSION_TOUCH : UNTOUCHED);
 
   // ---- Draft (persisted per paneId so fullscreen/unmount cycles keep it)
   const draftKey = `seven.draft.${paneId}`;
@@ -306,7 +329,7 @@ export function useChatSession({
   // (touched ref) is never overridden.
   useEffect(() => {
     if (!enabled) return;
-    if (agentTouchedForRef.current === sessionId) return;
+    if (agentTouchedForRef.current === (sessionId ?? NEW_SESSION_TOUCH)) return;
     if (agents.length === 0) return;
     let cancelled = false;
     (async () => {
@@ -329,7 +352,7 @@ export function useChatSession({
           agents.find((a) => (a.mode === 'primary' || a.mode === 'all') && !a.hidden)?.id ??
           agents[0].id;
       }
-      if (!cancelled && agentTouchedForRef.current !== sessionId) {
+      if (!cancelled && agentTouchedForRef.current !== (sessionId ?? NEW_SESSION_TOUCH)) {
         setSelectedAgent(chosen);
       }
     })();
@@ -340,7 +363,7 @@ export function useChatSession({
 
   useEffect(() => {
     if (!enabled) return;
-    if (modelTouchedForRef.current === sessionId) return;
+    if (modelTouchedForRef.current === (sessionId ?? NEW_SESSION_TOUCH)) return;
     if (meta?.model) {
       setSelectedModelKey(modelKey({ providerID: meta.model.providerID, modelID: meta.model.id }));
       return;
@@ -352,7 +375,7 @@ export function useChatSession({
         try {
           const output = await getClient(cfg).model.default(locationParam(directory));
           if (output.data) {
-            if (!cancelled && modelTouchedForRef.current !== sessionId) {
+            if (!cancelled && modelTouchedForRef.current !== (sessionId ?? NEW_SESSION_TOUCH)) {
               setSelectedModelKey(modelKey(output.data));
             }
             return;
@@ -362,8 +385,9 @@ export function useChatSession({
         }
         await new Promise((resolve) => setTimeout(resolve, 1200));
       }
-      if (!cancelled && modelTouchedForRef.current !== sessionId) {
-        setSelectedModelKey(modelKey(models[0]));
+      if (!cancelled && modelTouchedForRef.current !== (sessionId ?? NEW_SESSION_TOUCH)) {
+        const fallback = selectableModels(models)[0] ?? models[0];
+        if (fallback) setSelectedModelKey(modelKey(fallback));
       }
     })();
     return () => {
@@ -371,20 +395,42 @@ export function useChatSession({
     };
   }, [cfg, directory, meta?.model, models, sessionId]);
 
+  // Picking an agent/model persists right away: a bound session switches
+  // server-side (so the choice survives a refresh and syncs across
+  // windows), an unbound pane stores it per pane until session creation.
   const selectAgent = useCallback(
     (agentId: string) => {
       agentTouchedForRef.current = sessionId ?? NEW_SESSION_TOUCH;
       setSelectedAgent(agentId);
+      if (!enabled) return;
+      if (sessionId) {
+        if (!agentId) return;
+        void switchSessionAgent(cfg, sessionId, agentId)
+          .then(() => sessionStore.setAgent(sessionId, agentId))
+          .catch((err) => setActionError(describeError(err)));
+      } else {
+        persistPaneSelection('agent', paneId, agentId);
+      }
     },
-    [sessionId],
+    [cfg, enabled, paneId, sessionId],
   );
 
   const selectModel = useCallback(
     (key: string) => {
       modelTouchedForRef.current = sessionId ?? NEW_SESSION_TOUCH;
       setSelectedModelKey(key);
+      if (!enabled) return;
+      if (sessionId) {
+        const ref = modelRefFromKey(key);
+        if (!ref) return;
+        void switchSessionModel(cfg, sessionId, ref)
+          .then(() => sessionStore.setModel(sessionId, ref))
+          .catch((err) => setActionError(describeError(err)));
+      } else {
+        persistPaneSelection('model', paneId, key);
+      }
     },
-    [sessionId],
+    [cfg, enabled, paneId, sessionId],
   );
 
   // ---- Actions
@@ -416,12 +462,30 @@ export function useChatSession({
         targetID = created.id;
         sessionStore.setInfo(created);
         onSessionChange(paneId, targetID);
-      } else {
-        if (selectedAgent && meta?.agent && selectedAgent !== meta.agent) {
+        // create() does not always echo/retain the picked agent & model —
+        // make sure the session actually carries them for the first run
+        // and for any later reload.
+        if (selectedAgent && created.agent !== selectedAgent) {
           await switchSessionAgent(cfg, targetID, selectedAgent);
           sessionStore.setAgent(targetID, selectedAgent);
         }
-        if (modelRef && meta?.model && modelKey({ providerID: meta.model.providerID, modelID: meta.model.id }) !== selectedModelKey) {
+        if (
+          modelRef &&
+          (!created.model ||
+            modelKey({ providerID: created.model.providerID, modelID: created.model.id }) !== selectedModelKey)
+        ) {
+          await switchSessionModel(cfg, targetID, modelRef);
+          sessionStore.setModel(targetID, modelRef);
+        }
+      } else {
+        if (selectedAgent && selectedAgent !== meta?.agent) {
+          await switchSessionAgent(cfg, targetID, selectedAgent);
+          sessionStore.setAgent(targetID, selectedAgent);
+        }
+        const currentModelKey = meta?.model
+          ? modelKey({ providerID: meta.model.providerID, modelID: meta.model.id })
+          : null;
+        if (modelRef && currentModelKey !== selectedModelKey) {
           await switchSessionModel(cfg, targetID, modelRef);
           sessionStore.setModel(targetID, modelRef);
         }

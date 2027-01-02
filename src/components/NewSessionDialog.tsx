@@ -14,6 +14,7 @@ import { locationParam } from '../api/location';
 import { describeError } from '../api/errors';
 import { useModalFocus } from '../hooks/useModalFocus';
 import { isClaudeConfigured, useClaudeConfig } from '../lib/claudeConfig';
+import { isModelProviderHidden, selectableModels } from '../lib/modelCatalog';
 import { makeClaudeSessionId } from '../lib/sessionRef';
 import { useLanguage } from '../lib/LanguageContext';
 
@@ -53,11 +54,12 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
     (async () => {
       for (let attempt = 0; attempt < 4 && !cancelled; attempt++) {
         try {
-          const [agentList, modelList] = await Promise.all([
+          const [agentList, allModels] = await Promise.all([
             listAgents(cfg, directory),
             listModels(cfg, directory),
           ]);
           if (cancelled) return;
+          const modelList = selectableModels(allModels);
           setAgents(agentList);
           setModels(modelList);
           if (agentList.length > 0) {
@@ -82,7 +84,7 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
             try {
               const output = await getClient(cfg).model.default(locationParam(directory));
               const defaultModel = output.data;
-              if (!cancelled && defaultModel) {
+              if (!cancelled && defaultModel && !isModelProviderHidden(defaultModel.providerID)) {
                 setModelValue((prev) => prev || `${defaultModel.providerID}/${defaultModel.id}`);
               }
             } catch {
