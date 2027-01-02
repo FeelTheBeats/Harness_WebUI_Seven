@@ -1283,7 +1283,7 @@ export function ChatPane({
                 rows={2}
                 aria-label={t('pane.secondaryInputAria')}
                 placeholder={t('composer.placeholderReady')}
-                className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] focus:outline-none"
+                className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner focus:border-emerald-600 focus:shadow-[0_0_0_3px_var(--focus-ring-soft)] focus:outline-none"
               />
             </div>
           </ResizableSidePanel>

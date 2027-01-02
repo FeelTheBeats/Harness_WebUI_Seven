@@ -312,7 +312,7 @@ export function Composer({
                 : t('composer.placeholderCtrlEnter')
               : t('composer.placeholderLoading')
           }
-          className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner placeholder:text-neutral-600 focus:border-emerald-600 focus:shadow-[0_0_0_3px_rgba(16,185,129,0.15)] focus:outline-none"
+          className="w-full resize-y rounded-xl border border-neutral-700 bg-neutral-900/80 px-3 py-2 text-sm text-neutral-100 shadow-inner placeholder:text-neutral-600 focus:border-emerald-600 focus:shadow-[0_0_0_3px_var(--focus-ring-soft)] focus:outline-none"
         />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -429,7 +429,7 @@ export function Composer({
           type="button"
           onClick={onSend}
           disabled={disabled || busyAction || (!draft.trim() && attachments.length === 0)}
-          className="rounded bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-900 hover:bg-white disabled:opacity-40"
+          className="rounded bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-900 hover:bg-neutral-50 disabled:opacity-40"
         >
           {busyAction ? t('composer.sending') : t('composer.send')}
         </button>

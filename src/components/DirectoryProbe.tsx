@@ -94,7 +94,7 @@ function DirectorySlot({
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="shrink-0 rounded bg-neutral-100 px-3 py-2 text-xs font-medium text-neutral-900 hover:bg-white disabled:opacity-50"
+          className="shrink-0 rounded bg-neutral-100 px-3 py-2 text-xs font-medium text-neutral-900 hover:bg-neutral-50 disabled:opacity-50"
         >
           {loading ? t('common.loading') : t('probe.loadCatalogs')}
         </button>

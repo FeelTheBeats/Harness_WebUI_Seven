@@ -181,7 +181,7 @@ function App() {
               type="button"
               data-testid="connect-open-settings"
               onClick={() => setSettingsOpen(true)}
-              className="rounded bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-900 hover:bg-white"
+              className="rounded bg-neutral-100 px-3 py-1.5 text-xs font-medium text-neutral-900 hover:bg-neutral-50"
             >
               {t('connection.openSettings')}
             </button>
@@ -202,8 +202,8 @@ function App() {
             status={connection.status}
             error={connection.error}
             autofillNote={connection.autofillNote}
-            themeMode={theme.mode}
-            onToggleTheme={theme.toggle}
+            themeId={theme.themeId}
+            onThemeChange={theme.setTheme}
             diagConfig={connected ? activeConfig : null}
           />
         )}

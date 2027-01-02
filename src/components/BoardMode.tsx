@@ -211,7 +211,7 @@ function SessionCard({
         onClick={() => sessionBookmarks.toggleFavorite(session.id)}
         className={`absolute right-2 top-2 rounded px-1 text-base leading-none ${
           bookmark.favorite
-            ? 'scale-110 text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.65)]'
+            ? 'scale-110 text-amber-400 drop-shadow-[0_0_6px_var(--star-glow)]'
             : 'text-neutral-500 hover:text-amber-300'
         }`}
       >
@@ -252,7 +252,7 @@ function SessionCard({
             type="button"
             data-testid="session-note-save"
             onClick={saveNote}
-            className="shrink-0 rounded bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-900 hover:bg-white"
+            className="shrink-0 rounded bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-900 hover:bg-neutral-50"
           >
             {t('common.save')}
           </button>

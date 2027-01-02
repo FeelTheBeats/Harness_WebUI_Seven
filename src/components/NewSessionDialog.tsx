@@ -381,7 +381,7 @@ export function NewSessionDialog({ cfg, directory, onClose, onCreated }: NewSess
             type="submit"
             data-testid="new-session-create"
             disabled={creating}
-            className="rounded bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-900 hover:bg-white disabled:opacity-40"
+            className="rounded bg-neutral-100 px-4 py-1.5 text-xs font-medium text-neutral-900 hover:bg-neutral-50 disabled:opacity-40"
           >
             {creating ? t('newsession.creating') : t('newsession.create')}
           </button>

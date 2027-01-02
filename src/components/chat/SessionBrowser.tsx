@@ -181,7 +181,7 @@ function SessionRow({
             type="button"
             data-testid="session-browser-note-save"
             onClick={saveNote}
-            className="shrink-0 rounded bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-900 hover:bg-white"
+            className="shrink-0 rounded bg-neutral-100 px-2 py-1 text-[11px] font-medium text-neutral-900 hover:bg-neutral-50"
           >
             {t('common.save')}
           </button>

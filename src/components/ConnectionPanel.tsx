@@ -26,11 +26,11 @@ export function ConnectionStatusPill({
   };
   const dotClass =
     status === 'connected'
-      ? 'bg-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.9)]'
+      ? 'bg-emerald-400 shadow-[0_0_10px_var(--status-glow-ok)]'
       : status === 'error'
-        ? 'bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.8)]'
+        ? 'bg-red-500 shadow-[0_0_10px_var(--status-glow-danger)]'
         : status === 'connecting'
-          ? 'animate-pulse bg-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.9)]'
+          ? 'animate-pulse bg-amber-400 shadow-[0_0_10px_var(--status-glow-warn)]'
           : 'bg-neutral-600';
 
   return (

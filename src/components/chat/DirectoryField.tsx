@@ -277,7 +277,7 @@ export function DirectoryField({
         onClick={() => {
           if (document.activeElement !== inputRef.current) inputRef.current?.focus();
         }}
-        className="flex cursor-text items-center gap-1.5 rounded-xl border border-neutral-700 bg-neutral-900/70 px-2 shadow-inner transition-all focus-within:border-emerald-600 focus-within:shadow-[0_0_0_3px_rgba(16,185,129,0.15)]"
+        className="flex cursor-text items-center gap-1.5 rounded-xl border border-neutral-700 bg-neutral-900/70 px-2 shadow-inner transition-all focus-within:border-emerald-600 focus-within:shadow-[0_0_0_3px_var(--focus-ring-soft)]"
       >
         <span
           aria-hidden="true"

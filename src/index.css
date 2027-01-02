@@ -10,6 +10,13 @@
   --glass-shadow-strong: rgb(0 0 0 / 0.55);
   --glass-highlight: color-mix(in srgb, white 7%, transparent);
   --noise-opacity: 0.065;
+
+  /* Theme-aware glows / focus halos (resolve against the active palette). */
+  --focus-ring-soft: color-mix(in srgb, var(--color-emerald-500) 24%, transparent);
+  --status-glow-ok: color-mix(in srgb, var(--color-emerald-500) 65%, transparent);
+  --status-glow-danger: color-mix(in srgb, var(--color-red-500) 60%, transparent);
+  --status-glow-warn: color-mix(in srgb, var(--color-amber-500) 60%, transparent);
+  --star-glow: color-mix(in srgb, var(--color-amber-400) 55%, transparent);
 }
 
 /* Lock the app to the viewport: panes scroll internally, page never grows. */
