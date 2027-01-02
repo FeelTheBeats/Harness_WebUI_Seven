@@ -21,11 +21,11 @@ const SECTIONS: ShortcutSection[] = [
     title: { en: 'Global (anywhere)', cn: '全局（任何焦点下）' },
     items: [
       { keys: ['?'], en: 'Open this shortcuts reference (outside any input)', cn: '打开快捷键参考（在任意输入框外按）' },
-      { keys: ['Alt+L'], en: 'Toggle dark / light theme', cn: '切换深/浅主题' },
+      { keys: ['Alt+L'], en: 'Toggle between the last used dark / light theme', cn: '在最近使用的深/浅主题间切换' },
       { keys: ['Alt+B'], en: 'Toggle geek mode / board mode', cn: '切换极客模式 / 看板模式' },
       { keys: ['Alt+T', 'Ctrl+`'], en: 'Focus the directory / terminal prompt', cn: '聚焦顶部目录/终端输入行' },
       { keys: ['Alt+N'], en: 'New-session dialog for the focused pane directory (choose title/agent/model, Enter to create)', cn: '为当前窗格目录打开新建会话窗口（选标题/智能体/模型，回车创建）' },
-      { keys: ['Alt+↓', 'Alt+↑'], en: 'Cycle Live sessions (sidebar) in the focused pane', cn: '在侧栏「存活中」会话间循环切换（当前窗格）' },
+      { keys: ['Alt+↓', 'Alt+↑'], en: 'Cycle Live sessions (sidebar) in the focused pane (works while sidebar is collapsed / board mode)', cn: '在侧栏「存活中」会话间循环切换（当前窗格；侧栏折叠或看板模式时同样有效）' },
       { keys: ['Alt+I', 'Alt+P', 'Ctrl+Enter'], en: 'Focus the message composer (Alt+↑/↓ switching lands there automatically; Ctrl+Enter works outside inputs)', cn: '聚焦消息输入框（Alt+↑/↓ 切换后自动落入；Ctrl+Enter 仅在输入框外有效）' },
     ],
   },

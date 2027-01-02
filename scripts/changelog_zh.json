@@ -1,4 +1,12 @@
 {
+  "docs: sync README, GUIDE and CODE_MAP with latest features": "文档：同步 README、使用指南与代码地图（表单、主题选择、模型收藏、副对话持久化与新关闭语义）",
+  "feat(settings): add theme picker with 12 curated themes": "新增：设置中可选 12 套主题（石墨/GitHub Dimmed/Catppuccin Mocha/Tokyo Night/Gruvbox Dark/Rosé Pine/Nord/Dracula + 4 套浅色），即时生效并记住",
+  "feat: persist model/agent picks across reloads, add favorite models, hide agent-plan provider": "新增：模型/智能体选择即时同步并跨刷新保留；常用模型收藏置顶；隐藏 Agent Plan（火山引擎）模型组",
+  "fix: keep sidebar mounted when collapsed so Alt+Up/Down cycling keeps working": "修复：侧栏折叠后 Alt+↑/↓ 会话循环切换仍可用",
+  "fix: render agent question forms and persist side chats by main session": "修复：渲染 Agent 提问表单（可滚动/提交/取消）；副对话按主会话持久化并收养已有分叉",
+  "feat: favorite sessions (star on sidebar cards) pinned to top of History in sidebar and board": "功能：会话收藏星标，历史列表与看板收藏置顶",
+  "fix: card close buttons require long-press; long-pressing card body no longer closes": "修复：卡片关闭按钮需长按；长按卡片正文不再误关",
+  "feat: Claude session retry recovery, agent filters, card close/long-press & resync optimizations": "功能：Claude 会话重试恢复、智能体筛选、卡片长按关闭与重同步优化",
   "docs: README+GUIDE cover attachments, side-chat sub-window, standalone windows, host board, close semantics, Alt+N dialog": "文档：README 与使用指南补充附件、副对话子窗口、独立窗口、宿主机看板、关闭语义与 Alt+N 新建弹窗",
   "feat: side-chat reads live main-session snapshot on each ask; bidirectional session-ID chips": "新增：副对话每次提问都读取主会话最新快照；双向会话 ID 芯片",
   "feat: Alt+N opens new-session dialog (directory/title/agent/model); remove pane New button": "新增：Alt+N 打开新建会话弹窗（目录/标题/智能体/模型）；移除窗格内「新建」按钮",

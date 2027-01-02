@@ -1,6 +1,7 @@
 # CODE_MAP — 未来真正需要修改/新增的源码文件清单
 
 > 文档版本：v1.0 | 编写日期：2026-12-27
+> ⚠️ 状态说明（2027-01-02）：本文是实现前的历史规划清单，文中「拟 / 尚未创建」已过时；当前实际模块路径与新增模块见文末「十二、落地后实际模块对照」。
 > 核心结论先行：**官方 Server 侧预计零改动**（多目录、多会话、事件、权限、diff API 全部现成，证据见 `ARCHITECTURE_RESEARCH.md` §三）。所谓「修改官方文件」在本项目里几乎不存在——工作量集中在**新前端仓的 Chat 组件、状态层、布局层**，官方仓只在维护期跟随升级。下表按用户要求分类，逐项标注：当前职责 / 为何涉及 / 预计动作 / 能否复用 OpenCodeUI 设计。
 > 路径说明：`research/opencode/…` 为官方仓相对路径；新前端文件为独立仓 `Seven_agents_dashboard` 内的**拟定**路径（尚未创建）。行号基于克隆 HEAD `e35c4f7`（官方）/ `3910113`（OpenCodeUI）/ `a65057b`（deck）。
 > ⚠️ License 红线：OpenCodeUI 是 **GPL-3.0-only**，下文「复用」一律指**按其设计/逻辑重写**，不得直接拷贝代码进 MIT 项目；除非明确接受 GPL 并整仓 fork（见 RESEARCH §九）。deck 是 MIT，其机制可移植并注明出处。
@@ -98,3 +99,31 @@
 ## 十一、一句话清单
 
 **官方仓改 0 个文件起步**（仅 serve 启动参数与依赖版本锁定）；新仓新增文件集中在四层——`src/api/`（连接+SDK+location 入口）、`src/store/`（分片消息/会话/布局）、`src/features/chat/`（ChatPane/SplitContainer/Composer/权限条）、`src/features/global/`（全局权限收件箱）；OpenCodeUI 只供逻辑规格（布局树、consumer 注册、per-pane 键控清单），deck（MIT）可移植四套机制；GPL 红线决定「重写」而非「拷贝」。
+
+---
+
+## 十二、落地后实际模块对照（2027-01-02 更新）
+
+规划中的「新仓」文件已全部落地，实际目录与规划路径有几处不同，并新增了主题、表单、收藏模型等模块：
+
+| 规划中的路径/名称 | 实际路径 | 职责 |
+| --- | --- | --- |
+| `src/store/globalEventRouter.ts` | `src/store/eventRouter.ts` | 全局 SSE 路由（含表单事件 `form.created/replied/cancelled`） |
+| `src/features/chat/ChatPane.tsx` | `src/components/chat/ChatPane.tsx` | 单窗格容器（主对话 + 副对话子窗口、表单/权限条） |
+| `src/features/global/PermissionInbox.tsx` | `src/components/GlobalPermissionInbox.tsx` | 全局权限收件箱 |
+| `src/features/chat/PermissionBar.tsx` | `src/components/chat/PermissionBar.tsx` | 窗格内权限审批条 |
+| `src/hooks/useChatSession.ts` | `src/features/chat/useChatSession.ts` | 单窗格会话状态机（含模型/智能体即时同步与窗格记忆） |
+| `src/store/serverStore`（极简版） | `src/hooks/useServerConnection.ts` + `src/lib/connection.ts` | 单服务连接配置与自动连接 |
+| form 处理（原拟并入权限条） | `src/api/forms.ts`、`src/store/formStore.ts`、`src/components/chat/FormBar.tsx` | Agent 提问/阻塞表单（列表/回复/取消，主/副对话通用，表单区与选项可滚动） |
+| — | `src/lib/theme.ts`、`src/hooks/useTheme.ts` | 12 套主题注册表与调色板生成、持久化/迁移、跨窗口同步 |
+| — | `src/lib/modelCatalog.ts`、`src/store/favoriteModels.ts` | 隐藏 Agent Plan（火山引擎）模型组；常用模型收藏（`seven.favoriteModels.v1`） |
+| — | `src/hooks/useLongPress.ts`、`src/components/LongPressCloseButton.tsx` | 关闭按钮长按确认（正文长按不再误关） |
+| — | `src/components/chat/SessionDiffPanel.tsx`、`src/components/HostStatsPanel.tsx` 等 | 差异面板、宿主机资源看板 |
+| — | `scripts/generate-changelog.mjs`、`scripts/changelog_zh.json`、`src/generated/changelog.ts` | 更新日志生成（script + 中文覆盖表 + 生成产物） |
+| — | `scripts/probe-sessions.mjs`、`scripts/probe-server.mjs`、`scripts/check-contract.mjs` | 双会话并发隔离探针、只读服务探针、OpenAPI 契约检查 |
+
+其它当前实现要点：
+- 副对话绑定按**主会话 ID**持久化在 `localStorage`（`seven.secondary.<mainId>`、`seven.secondaryAt.<mainId>`、`seven.secondaryOpen.<mainId>`），旧 `paneId.mainId` 键自动迁移；打开时通过 `findExistingSideFork` 可收养服务端已有 `Side chat` 合成快照的分叉。
+- 主题选择存 `seven.theme.v1`（旧 `dark/light` 自动迁移），最近深浅主题记忆存 `seven.theme.last.v1`；`applyTheme` 将调色板变量内联写入 `<html>`，组件继续使用 Tailwind v4 palette 变量。
+- 关闭会话：`LongPressCloseButton` 长按约 600ms 触发，窗格头 ✕ 仅释放窗格视图。
+- 验证入口：`npm run typecheck` / `npm run build` / `npm run lint` / `npm run contract` / `npm run probe` / `npm run changelog`；Web 行为用无头 Chrome/CDP 实测（仓库无单元测试套件）。
