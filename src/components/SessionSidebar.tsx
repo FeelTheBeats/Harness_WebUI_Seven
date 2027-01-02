@@ -47,6 +47,9 @@ export interface SessionSidebarProps {
   closedSessionIds?: ReadonlySet<string>;
   /** Session bound in the focused pane — the base for Alt+↑/↓ cycling. */
   currentSessionId?: string | null;
+  /** Visual collapse only — the component stays mounted so the imperative
+   * handle (Alt+↑/↓ cycling) keeps working while collapsed. */
+  collapsed?: boolean;
   onOpenSession: (session: SessionInfo) => void;
   onCloseSession: (session: SessionInfo) => void;
   onCollapse?: () => void;
@@ -272,6 +275,7 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
     openSessionIds,
     closedSessionIds,
     currentSessionId,
+    collapsed = false,
     onOpenSession,
     onCloseSession,
     onCollapse,
@@ -555,6 +559,9 @@ export const SessionSidebar = forwardRef<SessionSidebarHandle, SessionSidebarPro
   return (
     <aside
       data-testid="session-sidebar"
+      aria-hidden={collapsed || undefined}
+      inert={collapsed || undefined}
+      style={collapsed ? { display: 'none' } : undefined}
       className="flex min-h-0 w-[300px] shrink-0 flex-col overflow-hidden rounded-2xl border border-neutral-700 bg-neutral-950/60 shadow-2xl max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-40"
     >
       <div className="flex items-center gap-1.5 border-b border-neutral-700 px-3 py-2">

@@ -718,21 +718,23 @@ export function Dashboard({ cfg }: DashboardProps) {
             onClick={() => setSidebarOpen(false)}
           />
         )}
-        {mode === 'geek' &&
-          (sidebarOpen ? (
-            <SessionSidebar
-            ref={sidebarRef}
-            cfg={cfg}
-            additionalDirectories={leaves.map((leaf) => leaf.directory)}
-            projectDirectories={recentDirectories}
-            openSessionIds={openSessionIds}
-            closedSessionIds={closedSessionIds}
-            currentSessionId={focusedLeaf?.sessionId ?? null}
-            onOpenSession={enterSession}
-            onCloseSession={(session) => closeSessionById(session.id)}
-            onCollapse={() => setSidebarOpen(false)}
-          />
-        ) : (
+        {/* The sidebar stays mounted (visually hidden when collapsed or
+            in board mode) so its imperative Alt+↑/↓ cycling handle works
+            even while the panel is folded away. */}
+        <SessionSidebar
+          ref={sidebarRef}
+          cfg={cfg}
+          additionalDirectories={leaves.map((leaf) => leaf.directory)}
+          projectDirectories={recentDirectories}
+          openSessionIds={openSessionIds}
+          closedSessionIds={closedSessionIds}
+          currentSessionId={focusedLeaf?.sessionId ?? null}
+          collapsed={mode !== 'geek' || !sidebarOpen}
+          onOpenSession={enterSession}
+          onCloseSession={(session) => closeSessionById(session.id)}
+          onCollapse={() => setSidebarOpen(false)}
+        />
+        {mode === 'geek' && !sidebarOpen && (
           <button
             type="button"
             data-testid="sidebar-expand"
@@ -744,7 +746,7 @@ export function Dashboard({ cfg }: DashboardProps) {
             <span aria-hidden="true">›</span>
             <span className="text-[11px] tracking-widest [writing-mode:vertical-rl]">{t('sidebar.expand')}</span>
           </button>
-          ))}
+        )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {mode === 'board' ? (
             <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-neutral-700 bg-neutral-950/50 p-4 shadow-2xl backdrop-blur">
