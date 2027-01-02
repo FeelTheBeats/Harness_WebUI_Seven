@@ -94,5 +94,6 @@
   "docs: record model dispatch (Muse first, DeepSeek on escalation)": "文档：记录模型调度策略（优先 Muse，升级时用 DeepSeek）",
   "docs: add OpenCode multi-session dashboard architecture research": "文档：新增 OpenCode 多会话看板架构调研",
   "first commit": "首次提交",
-  "chore: regenerate changelog through docs sync": "杂项：重新生成更新日志（同步至文档更新）"
+  "chore: regenerate changelog through docs sync": "杂项：重新生成更新日志（同步至文档更新）",
+  "fix: show session notes in pane header": "修复：窗格标题栏显示会话备注，便于区分多个分屏窗口"
 }

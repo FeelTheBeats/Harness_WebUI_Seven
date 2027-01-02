@@ -26,6 +26,7 @@ import { isClaudeSessionId, makeClaudeSessionId, shortSessionRef } from '../../l
 import { useSidePopout } from '../../lib/sidePopout';
 import type { PaneLeaf } from '../../store/paneLayoutStore';
 import { sessionStore } from '../../store/sessionStore';
+import { useSessionBookmark } from '../../store/sessionBookmarks';
 import { useClaudeAgent } from '../../store/claudeStore';
 import { Composer } from './Composer';
 import { FormBar } from './FormBar';
@@ -224,6 +225,7 @@ export function ChatPane({
     : undefined;
   const claudeInfo = isClaude ? claudeStatusInfo(activeClaudeAgent) : null;
   const continuationRelations = useContinuationRelations(pane.sessionId);
+  const bookmark = useSessionBookmark(pane.sessionId);
   const sideWidth = usePersistedWidth('seven.sideChat.width.v1', 380, 260, 720);
   const sidePopout = useSidePopout();
   const [showDiff, setShowDiff] = useState(false);
@@ -888,8 +890,20 @@ export function ChatPane({
       <div className="border-b border-neutral-700 px-3 py-1.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot}`} />
-          <span className="min-w-0 flex-1 basis-32 truncate text-xs font-medium text-neutral-200" title={title}>
-            {title}
+          <span className="flex min-w-0 flex-1 basis-32 items-center gap-1.5">
+            <span className="min-w-0 truncate text-xs font-medium text-neutral-200" title={title}>
+              {title}
+            </span>
+            {bookmark.note && (
+              <span
+                data-testid="pane-note"
+                title={t('board.notePrefix', { note: bookmark.note })}
+                aria-label={t('board.notePrefix', { note: bookmark.note })}
+                className="min-w-0 max-w-[45%] shrink-0 truncate rounded border border-amber-700/70 bg-amber-950/30 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-300"
+              >
+                ✎ {bookmark.note}
+              </span>
+            )}
           </span>
           <span
             className={`shrink-0 rounded border px-1 py-0.5 text-[10px] leading-none ${
