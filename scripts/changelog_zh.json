@@ -93,5 +93,6 @@
   "feat(phase0): scaffold Vite+React+TS dashboard, lock @opencode/client 2.6.7, OpenAPI contract baseline": "新增（阶段 0）：搭建 Vite+React+TS 看板骨架，锁定 @opencode/client 2.6.7，建立 OpenAPI 契约基线",
   "docs: record model dispatch (Muse first, DeepSeek on escalation)": "文档：记录模型调度策略（优先 Muse，升级时用 DeepSeek）",
   "docs: add OpenCode multi-session dashboard architecture research": "文档：新增 OpenCode 多会话看板架构调研",
-  "first commit": "首次提交"
+  "first commit": "首次提交",
+  "chore: regenerate changelog through docs sync": "杂项：重新生成更新日志（同步至文档更新）"
 }
